@@ -1,6 +1,11 @@
 # Changelog
 
-## 2.1.35 (unreleased)
+## 2.1.36 (2026-12-02)
+
+### Fixes
+- BS Human Ecology's HUME 199 can be taken in either 1st or 2nd sem, as AMIS's Program Course Listing shows.
+
+## 2.1.35 (2026-11-27)
 
 ### Fixes
 - The sem stats card uses Reann Vargas's updated art. The GWA and the link are no longer drawn twice, and the GWA and the hidden-GWA star fit the new tray.
@@ -10,7 +15,6 @@
 
 ### Fixes
 - BS Economics' two Language Elective rows take only a foreign language course (French, Japanese or Spanish), like BA Communication Arts' foreign language elective.
-- BS Human Ecology's HUME 199 can be taken in either 1st or 2nd sem, as AMIS's Program Course Listing shows.
 
 ## 2.1.33 (2026-11-21)
 
