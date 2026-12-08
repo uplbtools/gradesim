@@ -41,3 +41,11 @@ Load `dist/chrome` (Chrome, Edge, Brave, Opera) or `dist/firefox` as an unpacked
 ## Curriculum data
 
 Programs live in `src/curriculum.js` and the AMIS course catalog in `src/catalog.js`. `curriculum.js` is edited by hand now, because the generators in `../scratch/` predate tracks and specializations.
+
+## Room TBA in AMIS
+
+While you're logged into AMIS, press **Open class planner** to use Room TBA's timetable inside AMIS. You can compare sections, keep backup plans, spot conflicts and open GradeSim for course progress. Planning doesn't enlist or drop classes.
+
+GradeSim reads instructor display names that AMIS makes available to your session. It respects hidden faculty rows. On Room TBA, press **Refresh professors from AMIS** with an AMIS tab open. Names expire after an hour and are cleared when the AMIS session changes or a refresh fails. Names stay in extension storage and extension-rendered display slots. They aren't added to account-synced notes, share links, calendar exports or timetable images. The AMIS token never leaves AMIS requests.
+
+The Room TBA content script runs on `https://room-tba.uplb.tools/*`, including the AMIS planner frame. The embedded planner uses `/amis-planner`, which allows framing only by `https://amis.uplb.edu.ph`. An **Open in a new tab** link is available if your browser blocks embedding.
