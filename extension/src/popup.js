@@ -1309,25 +1309,25 @@ async function drawTinFrame(canvas, p) {
 
   if (p.frame === 'tray') {
     const [best, low, kept] = p.highlights;
-    tag('My highlights', 58, 355, 525, -0.132);
-    at(342, 1064, -0.132, () => {
-      text(bareLabel(best.label), 600, 34, SOFT, -130, 320);
-      text(best.name, 800, 74, INK, -45, 320);
-      text(best.detail.replace('Grade ', ''), 800, 140, RED, 112, 320);
+    tag('My highlights', 58, 355, 525, -0.108);
+    at(374, 1072, -0.108, () => {
+      text(bareLabel(best.label), 600, 34, SOFT, -130, 310);
+      text(best.name, 800, 74, INK, -45, 310);
+      text(best.detail.replace('Grade ', ''), 800, 140, RED, 112, 310);
     });
-    const corner = (x, y, hl, fallback) => at(x, y, -0.12, () => {
+    const corner = (x, y, hl, fallback) => at(x, y, -0.108, () => {
       const [label, name, detail] = hl ? [bareLabel(hl.label), hl.name, hl.detail] : fallback;
       if (!detail) {
-        text(label, 600, 32, SOFT, -16, 285);
-        text(name, 800, 48, INK, 42, 285);
+        text(label, 600, 32, SOFT, -24, 285);
+        text(name, 800, 48, INK, 34, 285);
         return;
       }
       text(label, 600, 32, SOFT, -50, 285);
       text(name, 800, 52, INK, 12, 285);
       text(detail, 700, 32, RED, 62, 285);
     });
-    corner(822, 845, low, ['', '', '']);
-    corner(852, 1181, kept, ['So far', p.extra, '']);
+    corner(830, 848, low, ['', '', '']);
+    corner(870, 1175, kept, ['So far', p.extra, '']);
     tag(URL, 34, 540, 1515, 0);
     return canvas;
   }
