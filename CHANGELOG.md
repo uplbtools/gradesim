@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0 (2026-12-08)
+
+- Open Room TBA's class planner inside AMIS, with backup plans and conflict checks.
+- Show AMIS instructor names locally in Room TBA without adding them to synced notes or exports.
+- Leave Firefox update checks to the browser.
+
 ## 2.1.36 (2026-12-02)
 
 ### Fixes

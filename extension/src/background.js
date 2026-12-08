@@ -6,6 +6,20 @@
 
 // Clear my data (popup Help). Removes every key this extension stored.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'AMIS_INSTRUCTORS_REFRESH') {
+    if (!sender.url || new URL(sender.url).origin !== 'https://room-tba.uplb.tools') return false;
+    chrome.tabs.query({ url: 'https://amis.uplb.edu.ph/*' }).then(async tabs => {
+      for (const tab of tabs) {
+        try {
+          const result = await chrome.tabs.sendMessage(tab.id, { type: 'FETCH_INSTRUCTORS', term: message.term });
+          if (result?.ok) return result;
+          if (result?.error) return result;
+        } catch { /* An AMIS tab may have opened before the extension updated. */ }
+      }
+      return { ok: false, error: 'Open AMIS and log in, then try again.' };
+    }).then(sendResponse, () => sendResponse({ ok: false, error: 'AMIS couldn’t be reached. Try again.' }));
+    return true;
+  }
   if (!message || message.type !== 'CLEAR_DATA') return false;
   chrome.storage.local.clear().then(() => sendResponse({ ok: true }));
   return true;

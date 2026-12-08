@@ -1472,7 +1472,7 @@ async function refreshGrades() {
 }
 
 const BACKUP_SCHEMA_VERSION = 2;
-// Export writes every stored key. Import restores only these: never
+// Import restores only these: never
 // termsAccepted (each person accepts the terms on their own device),
 // lastError (it describes this browser only) or fetchedAt (only a real AMIS
 // read sets it, so the From AMIS mark can't come from a file).
@@ -1483,12 +1483,13 @@ function wireBackup() {
   const importFile = $('importFile');
   $('exportBtn').addEventListener('click', async () => {
     const data = await chrome.storage.local.get(null);
+    delete data.amisInstructors;
     // Top-level gradesData, selectedProgram, excludedCourses and substitutions
     // keep the file loadable by the web app importer.
     const backup = { source: 'elbi-gradesim', schemaVersion: BACKUP_SCHEMA_VERSION, timestamp: new Date().toISOString(), ...data };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
+    const url = globalThis.URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
     h('a', { href: url, download: `elbi-gradesim-backup-${new Date().toISOString().slice(0, 10)}.json` }).click();
-    URL.revokeObjectURL(url);
+    globalThis.URL.revokeObjectURL(url);
   });
   $('importBtn').addEventListener('click', () => importFile.click());
   importFile.addEventListener('change', async e => {
