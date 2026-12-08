@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Elbi GradeSim",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "elbigradesim@stimmie.dev",
@@ -50,7 +50,9 @@
         "https://amis.uplb.edu.ph/*"
       ],
       "js": [
-        "content.js"
+        "content.js",
+        "amis-data.js",
+        "amis-planner.js"
       ],
       "run_at": "document_idle"
     },
@@ -62,6 +64,17 @@
         "bridge.js"
       ],
       "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://room-tba.uplb.tools/*"
+      ],
+      "js": [
+        "amis-data.js",
+        "room-tba.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ]
 }
