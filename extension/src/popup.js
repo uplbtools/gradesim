@@ -897,6 +897,7 @@ function renderWhatIf() {
 
 let wrappedCurrentPanel = 0;
 let wrappedPanels = [];
+let wrappedPhotoImage;
 
 function initializeWrapped() {
   $('wrappedPrev').addEventListener('click', () => navigateWrapped(-1));
@@ -905,11 +906,48 @@ function initializeWrapped() {
   $('wrappedName').addEventListener('input', redrawTin);
   $('wrappedShow').addEventListener('change', e => (gwaShows[wrappedPanels[wrappedCurrentPanel].frame] = e.target.value));
   ['wrappedShow', 'wrappedPhoto'].forEach(id => $(id).addEventListener('change', redrawTin));
+  $('wrappedPhotoFile').addEventListener('change', loadWrappedPhoto);
+  $('wrappedPhotoRemove').addEventListener('click', () => {
+    wrappedPhotoImage = undefined;
+    $('wrappedPhotoError').textContent = '';
+    redrawTin();
+  });
   $('wrappedSem').addEventListener('change', () => {
     wrappedPanels = generateWrappedPanels(generateWrappedData(wrappedCourses), wrappedCourses, Number($('wrappedSem').value)).filter(Boolean);
     updateWrappedDisplay();
   });
   $('programSelect').addEventListener('change', redrawTin);
+}
+
+async function loadWrappedPhoto(e) {
+  const input = e.currentTarget;
+  const file = input.files?.[0];
+  if (!file) return;
+  const error = $('wrappedPhotoError');
+  error.textContent = '';
+  if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
+    error.textContent = 'Choose an image under 10 MB.';
+    input.value = '';
+    return;
+  }
+  input.disabled = $('wrappedPhotoRemove').disabled = $('wrappedExport').disabled = true;
+  $('wrappedPhotoHint').textContent = 'Opening your photo';
+  const url = globalThis.URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    wrappedPhotoImage = image;
+    $('wrappedPhoto').checked = true;
+    redrawTin();
+  } catch {
+    error.textContent = "This image couldn't be opened. Try a JPG or PNG.";
+  } finally {
+    globalThis.URL.revokeObjectURL(url);
+    input.value = '';
+    input.disabled = $('wrappedPhotoRemove').disabled = $('wrappedExport').disabled = false;
+    $('wrappedPhotoHint').textContent = 'Your photo stays here until you close GradeSim. It’s included when you save the card.';
+  }
 }
 
 function generateWrappedData(courses) {
@@ -1090,7 +1128,7 @@ function wrappedId() {
     ? new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   return {
     name: $('wrappedName').value.trim(), year, course: $('programSelect').value, show: $('wrappedShow').value || 'none',
-    amis, photo: $('wrappedPhoto').checked,
+    amis, photo: $('wrappedPhoto').checked, photoImage: wrappedPhotoImage,
   };
 }
 
@@ -1164,9 +1202,24 @@ async function drawTinFrame(canvas, p) {
     ctx.fill();
   });
   const id = wrappedId();
-  const photo = tinImages['frames/photo.jpg'] ||= Object.assign(new Image(), { src: 'frames/photo.jpg' });
-  if (id.photo && p.frame !== 'id' && p.frame !== 'sem') await photo.decode();
-  // A polaroid with Reann's picture placeholder, for a photo added in Instagram.
+  const photo = id.photoImage || (tinImages['frames/photo.jpg'] ||= Object.assign(new Image(), { src: 'frames/photo.jpg' }));
+  if (!id.photoImage && id.photo && p.frame !== 'id' && p.frame !== 'sem') await photo.decode();
+  const drawPhoto = (w, h) => {
+    const scale = Math.max(w / photo.naturalWidth, h / photo.naturalHeight);
+    const sw = w / scale;
+    const sh = h / scale;
+    ctx.drawImage(photo, (photo.naturalWidth - sw) / 2, (photo.naturalHeight - sh) / 2, sw, sh, -w / 2, -h / 2, w, h);
+  };
+  if (id.photoImage && p.frame === 'id') at(292, 775, -0.184, () => drawPhoto(296, 318));
+  if (id.photoImage && p.frame === 'sem') {
+    ctx.save();
+    ctx.beginPath();
+    [[164, 633], [181, 631], [204, 620], [235, 615], [267, 610], [287, 605], [311, 607], [336, 600], [342, 616], [405, 799], [403, 819], [415, 846], [414, 864], [423, 881], [243, 910], [232, 888], [217, 851], [214, 832], [185, 747], [179, 685]].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath();
+    ctx.clip();
+    at(294, 754, -0.29, () => drawPhoto(204, 314));
+    ctx.restore();
+  }
   const polaroid = (x, y, w, turn) => at(x, y, turn, () => {
     const ph = w * 1.07;
     ctx.save();
@@ -1174,7 +1227,7 @@ async function drawTinFrame(canvas, p) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-w / 2 - 16, -ph / 2 - 16, w + 32, ph + 70);
     ctx.restore();
-    ctx.drawImage(photo, -w / 2, -ph / 2, w, ph);
+    drawPhoto(w, ph);
   });
   const g = shownGwa(p.value, id.show);
 
@@ -1402,7 +1455,7 @@ function updateWrappedDisplay() {
   $('wrappedId').hidden = !p.frame;
   $('wrappedId').querySelectorAll('.wrapped-gwa').forEach(el => (el.hidden = p.frame !== 'id' && p.frame !== 'sem'));
   $('wrappedId').querySelectorAll('.wrapped-photo').forEach(el => (el.hidden = p.frame === 'id' || p.frame === 'sem'));
-  $('wrappedPhotoHint').hidden = p.frame !== 'id' && p.frame !== 'sem' && !$('wrappedPhoto').checked;
+  $('wrappedPhotoRemove').hidden = !wrappedPhotoImage;
   $('wrappedId').querySelectorAll('.wrapped-name').forEach(el => (el.hidden = p.frame !== 'id' && p.frame !== 'sem'));
   $('wrappedId').querySelectorAll('.wrapped-sem').forEach(el => (el.hidden = p.frame !== 'sem'));
   $('wrappedAmisHint').hidden = !p.frame || !!wrappedId().amis;

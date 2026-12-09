@@ -24,7 +24,7 @@
           ...data,
           source: 'elbi-gradesim',
           timestamp: new Date().toISOString(),
-          selectedProgram: data.selectedProgram || 'BSCS',
+          ...(data.selectedProgram ? { selectedProgram: data.selectedProgram } : {}),
           excludedCourses: data.excludedCourses || [],
           substitutions: data.substitutions || {},
         } : null;
