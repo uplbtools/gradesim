@@ -695,6 +695,7 @@ function displayRemaining() {
   const curriculum = getCurrentCurriculum();
 
   $('honorsGwa').replaceChildren();
+  window.honorsData = window.gradesData;
   if (window.gradesData) displayHonorStatus(window.gradesData.gwa, window.gradesData.totalUnits);
   const quality = getProgramDataQuality(curriculum.code);
   showNotice($('whatifQuality'), !quality.confident && {
@@ -778,12 +779,13 @@ function displayHonorsGwa(surplus, allCourses) {
   if (!surplus.length) return;
   const skip = new Set(surplus.map(r => removalKey(r.termId, r.code)));
   const { gwa, totalUnits } = calculateGWA(allCourses.filter(c => !skip.has(removalKey(c.termId, c.courseCode))), excludedCourses);
+  window.honorsData = { gwa, totalUnits };
   displayHonorStatus(gwa, totalUnits);
   $('honorsGwa').replaceChildren(
     stat('GWA for Latin honors', gwa.toFixed(4), { variant: 'row' }),
     h('details', { class: 'stat-note left-out' },
-      h('summary', {}, `Leaves out ${surplus.length} extra ${surplus.length === 1 ? 'elective' : 'electives'}`),
-      `${surplus.map(r => r.code).join(', ')} count in your GWA but not for honors, which takes only the electives your program requires.`));
+      h('summary', {}, `Your ${surplus.length} extra ${surplus.length === 1 ? "elective doesn't" : "electives don't"} count for honors`),
+      `Latin honors count only the courses your program requires, so ${surplus.map(r => r.code).join(', ')} ${surplus.length === 1 ? 'is' : 'are'} left out.`));
 }
 
 // A 4.00 gets one removal exam. Picking its result recomputes everything as
@@ -854,8 +856,10 @@ function renderWhatIf() {
   const el = $('whatifResults');
   const data = window.gradesData;
   const left = window.requirementsLeft;
-  $('whatifNow').textContent = data?.gwa > 0 ? `Your GWA is ${data.gwa.toFixed(4)} now.` : '';
-  $('honorsNeed').replaceChildren(...honorsNeed(data, left));
+  const g = window.honorsData || data;
+  const forHonors = g !== data ? ' for Latin honors' : '';
+  $('whatifNow').textContent = g?.gwa > 0 ? `Your GWA${forHonors} is ${g.gwa.toFixed(4)} now.` : '';
+  $('honorsNeed').replaceChildren(...honorsNeed(g, left));
   if (!data) { el.replaceChildren(); return; }
   if (!left) {
     showNotice(el, { tone: 'warn', icon: 'alert', body: `GradeSim doesn't have the ${getCurrentCurriculum().name} checklist yet, so it can't count your remaining units. Your GWA on the Grades tab still works.` });
@@ -865,7 +869,7 @@ function renderWhatIf() {
   let radio = document.querySelector('input[name="targetHonor"]:checked');
   if (!radio) {
     // Start on the best honor still in reach, or cum laude.
-    const best = gwaOutlook(data.gwa, data.totalUnits, left.gwaUnits, 1.75).bestHonor;
+    const best = gwaOutlook(g.gwa, g.totalUnits, left.gwaUnits, 1.75).bestHonor;
     radio = document.querySelector(`input[name="targetHonor"][value="${(best ? best[1] : 1.75).toFixed(2)}"]`);
     radio.checked = true;
   }
@@ -875,7 +879,7 @@ function renderWhatIf() {
     return;
   }
 
-  const o = gwaOutlook(data.gwa, data.totalUnits, left.gwaUnits, target);
+  const o = gwaOutlook(g.gwa, g.totalUnits, left.gwaUnits, target);
   const name = HONOR_NAMES[target.toFixed(2)] || `A GWA of ${target.toFixed(2)}`;
   let hero;
   let tone;
@@ -885,7 +889,7 @@ function renderWhatIf() {
   if (o.status === 'out-of-reach') {
     hero = stat('Best GWA still possible', o.ceiling.toFixed(2), { variant: 'hero', note: 'with 1.00 in every course left' });
     [tone, ic] = ['bad', 'x'];
-    const best = o.bestHonor && gwaOutlook(data.gwa, data.totalUnits, left.gwaUnits, o.bestHonor[1]);
+    const best = o.bestHonor && gwaOutlook(g.gwa, g.totalUnits, left.gwaUnits, o.bestHonor[1]);
     message = `${name} is out of reach. ` + (best
       ? `${o.bestHonor[0]} is still possible ${best.status === 'any-pass' ? 'if you pass everything' : `with an average of ${best.required.toFixed(2)} or better`}.`
       : 'No Latin honor is in reach now, but every grade better than your GWA still raises it.');
@@ -894,7 +898,7 @@ function renderWhatIf() {
   } else if (o.status === 'any-pass') {
     hero = stat('Average you need', '3.00', { variant: 'hero', note: 'any passing grade' });
     [tone, ic] = ['ok', 'check'];
-    message = data.gwa <= target ? `You're at ${name.toLowerCase()} now. Pass every course left and you keep it.` : `Pass every course left and you reach ${name.toLowerCase()}.`;
+    message = g.gwa <= target ? `You're at ${name.toLowerCase()} now. Pass every course left and you keep it.` : `Pass every course left and you reach ${name.toLowerCase()}.`;
   } else {
     hero = stat('Average you need', o.required.toFixed(2), { variant: 'hero', note: `on your ${unitsText(left.gwaUnits)} left` });
     const r = o.required;
