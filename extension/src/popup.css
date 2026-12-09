@@ -1408,3 +1408,21 @@ body.tab-mode #openTabBtn {
   font-size: 0.8125rem;
   color: var(--muted);
 }
+
+@media (pointer: coarse) {
+  .btn-sm,
+  .btn-text,
+  .btn-icon,
+  .header-btn,
+  .view-btn,
+  .removal-select,
+  #customGWA {
+    min-height: 44px;
+  }
+
+  .btn-icon,
+  .theme-toggle {
+    width: 44px;
+    height: 44px;
+  }
+}
