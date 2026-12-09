@@ -1561,7 +1561,7 @@ function wireBackup() {
     // keep the file loadable by the web app importer.
     const backup = { source: 'elbi-gradesim', schemaVersion: BACKUP_SCHEMA_VERSION, timestamp: new Date().toISOString(), ...data };
     const url = globalThis.URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
-    h('a', { href: url, download: `elbi-gradesim-backup-${new Date().toISOString().slice(0, 10)}.json` }).click();
+    h('a', { href: url, download: `elbi-gradesim-grades-${new Date().toISOString().slice(0, 10)}.json` }).click();
     globalThis.URL.revokeObjectURL(url);
   });
   $('importBtn').addEventListener('click', () => importFile.click());
@@ -1584,11 +1584,11 @@ function wireBackup() {
 // from version 1 or the web app and use the same keys.
 function parseBackup(text) {
   let obj;
-  try { obj = JSON.parse(text); } catch (e) { throw new Error("GradeSim can't read that file, so nothing changed. Pick the backup GradeSim saved."); }
-  if (!obj || obj.source !== 'elbi-gradesim') throw new Error("That file isn't a GradeSim backup, so nothing changed.");
+  try { obj = JSON.parse(text); } catch (e) { throw new Error("GradeSim can't read that file, so nothing changed. Pick the file GradeSim saved."); }
+  if (!obj || obj.source !== 'elbi-gradesim') throw new Error("That file isn't from GradeSim, so nothing changed.");
   const v = obj.schemaVersion == null ? 1 : obj.schemaVersion;
   if (!Number.isInteger(v) || v < 1 || v > BACKUP_SCHEMA_VERSION) {
-    throw new Error('That backup comes from a newer GradeSim. Update the extension, then load it again.');
+    throw new Error('That file comes from a newer GradeSim. Update the extension, then load it again.');
   }
   const toSave = {};
   BACKUP_KEYS.forEach(k => { if (obj[k] != null) toSave[k] = obj[k]; });
