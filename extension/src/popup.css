@@ -267,6 +267,10 @@ fieldset {
   color: var(--muted);
 }
 
+.left-out summary {
+  cursor: pointer;
+}
+
 .stat-row {
   flex-direction: row;
   justify-content: space-between;

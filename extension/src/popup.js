@@ -779,10 +779,11 @@ function displayHonorsGwa(surplus, allCourses) {
   const skip = new Set(surplus.map(r => removalKey(r.termId, r.code)));
   const { gwa, totalUnits } = calculateGWA(allCourses.filter(c => !skip.has(removalKey(c.termId, c.courseCode))), excludedCourses);
   displayHonorStatus(gwa, totalUnits);
-  $('honorsGwa').replaceChildren(stat('GWA for Latin honors', gwa.toFixed(4), {
-    variant: 'row',
-    note: `Counts only the electives your program requires, the earliest first. Leaves out ${surplus.map(r => r.code).join(', ')}.`,
-  }));
+  $('honorsGwa').replaceChildren(
+    stat('GWA for Latin honors', gwa.toFixed(4), { variant: 'row' }),
+    h('details', { class: 'stat-note left-out' },
+      h('summary', {}, `Leaves out ${surplus.length} extra ${surplus.length === 1 ? 'elective' : 'electives'}`),
+      `${surplus.map(r => r.code).join(', ')} count in your GWA but not for honors, which takes only the electives your program requires.`));
 }
 
 // A 4.00 gets one removal exam. Picking its result recomputes everything as
