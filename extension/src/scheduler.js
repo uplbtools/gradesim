@@ -15,8 +15,19 @@ const SEM_DIGIT = { '1': 1, '2': 2, 'midyear': 3 };
 // courses), midyear 6 (the Dean may allow 9).
 const DEFAULT_UNIT_CAPS = { '1': 18, '2': 18, 'midyear': 6 };
 // Assumption: UPLB doesn't publish standing thresholds in the catalog we have;
-// junior = 50% and senior = 75% of the program's total units.
-const STANDING_FRACTION = { junior: 0.5, senior: 0.75 };
+// junior = 50%, incoming senior (between junior and senior year, e.g. 198
+// practicum / 200 thesis when AMIS lists no prereqs) = 65%, and senior = 75%.
+const STANDING_FRACTION = { junior: 0.5, 'rising-senior': 0.65, senior: 0.75 };
+
+const PRACTICUM_RE = /\b198(\.\d+)?[A-Z]?\b/;
+const CAPSTONE_RE = /\b(190|199|200)(\.\d+)?[A-Z]?\b/;
+
+function inferredStanding(code, title, year, pre, standing) {
+  if (standing || pre.length > 0 || !year) return standing;
+  if ((PRACTICUM_RE.test(code) || /\b(practicum|internship)\b/i.test(title)) && year >= 3) return 'rising-senior';
+  if ((CAPSTONE_RE.test(code) || /\b(thesis|special problem)\b/i.test(title)) && year >= 4) return 'rising-senior';
+  return null;
+}
 
 function normCode(code) {
   return (code || '').toString().toUpperCase().replace(/\s+/g, ' ').replace(/\.$/, '').trim();
@@ -286,14 +297,17 @@ function enrichCourses(list, catalog) {
     seen.add(code);
     const c = cat[course.code] || null;
     const hasReq = c && (c.pre || c.co || c.coi || c.standing);
+    const title = course.title || (c && c.title) || course.code;
+    const pre = hasReq ? (c.pre || []) : (course.prereqs || []).map(p => [extractCode(p) || normCode(p)]);
+    const rawStanding = hasReq ? c.standing || null : course.standing || null;
     out.push({
       ...course,
       code,
-      title: course.title || (c && c.title) || course.code,
+      title,
       units: unitsFor(course, c),
-      pre: hasReq ? (c.pre || []) : (course.prereqs || []).map(p => [extractCode(p) || normCode(p)]),
+      pre,
       co: hasReq ? (c.co || []) : [],
-      standing: hasReq ? c.standing || null : course.standing || null,
+      standing: inferredStanding(code, title, course.year, pre, rawStanding),
       coi: !!(c && c.coi),
       note: (c && c.note) || null,
       offered: c ? c.offered : null,
