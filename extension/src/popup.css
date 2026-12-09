@@ -130,6 +130,23 @@ fieldset {
   background: var(--brand-tint-strong);
 }
 
+.wrapped-id input[type="file"] {
+  font: 0.875rem var(--font-sans);
+  color: var(--muted);
+}
+
+.wrapped-id input[type="file"]::file-selector-button {
+  min-height: 36px;
+  margin-right: 10px;
+  padding: 6px 14px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-pill);
+  background: var(--brand-tint);
+  color: var(--brand);
+  font: 600 0.875rem var(--font-sans);
+  cursor: pointer;
+}
+
 .btn-danger {
   background: none;
   border-color: color-mix(in srgb, var(--bad) 45%, transparent);
@@ -773,6 +790,12 @@ select {
 
 .honor-status:not(:empty) {
   margin-bottom: 10px;
+}
+
+#honorsNeed .btn-text {
+  display: inline;
+  min-height: 0;
+  padding: 0;
 }
 
 /* First run: only the program picker until one is chosen (#82). */
