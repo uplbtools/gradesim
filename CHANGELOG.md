@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.2.7 (2026-12-10)
+
+- The Grades tab says which Latin honor is in reach and the average it needs, with a link to Target.
+- The popup shows one notice at a time above the tabs.
+- The web app can tell why the last AMIS read failed, so it names the next step.
+- The Latin honors GWA note is one line, with the left-out electives in a closed row.
+
+## 2.2.6 (2026-12-10)
+
+- GradeSim's course planner opens inside AMIS next to Room TBA's class planner.
+
+## 2.2.5 (2026-12-10)
+
+- The store summary matches the listing.
+
+## 2.2.4 (2026-12-09)
+
+- Wrapped cards take a photo you choose from your device.
+- The program stays unset until you pick one, and the catalog covers every AMIS undergraduate course.
+
+## 2.2.3 (2026-12-09)
+
+- Practicum, thesis and special problem courses wait for incoming senior standing.
+
+## 2.2.2 (2026-12-09)
+
+- Text on the Wrapped highlights card lines up with the tray.
+
+## 2.2.1 (2026-12-09)
+
+- Text, the photo and the credit line sit in the right place on all six Wrapped cards.
+
 ## 2.2.0 (2026-12-08)
 
 - Open Room TBA's class planner inside AMIS, with backup plans and conflict checks.

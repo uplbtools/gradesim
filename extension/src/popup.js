@@ -779,10 +779,11 @@ function displayHonorsGwa(surplus, allCourses) {
   const skip = new Set(surplus.map(r => removalKey(r.termId, r.code)));
   const { gwa, totalUnits } = calculateGWA(allCourses.filter(c => !skip.has(removalKey(c.termId, c.courseCode))), excludedCourses);
   displayHonorStatus(gwa, totalUnits);
-  $('honorsGwa').replaceChildren(stat('GWA for Latin honors', gwa.toFixed(4), {
-    variant: 'row',
-    note: `Counts only the electives your program requires, the earliest first. Leaves out ${surplus.map(r => r.code).join(', ')}.`,
-  }));
+  $('honorsGwa').replaceChildren(
+    stat('GWA for Latin honors', gwa.toFixed(4), { variant: 'row' }),
+    h('details', { class: 'stat-note left-out' },
+      h('summary', {}, `Leaves out ${surplus.length} extra ${surplus.length === 1 ? 'elective' : 'electives'}`),
+      `${surplus.map(r => r.code).join(', ')} count in your GWA but not for honors, which takes only the electives your program requires.`));
 }
 
 // A 4.00 gets one removal exam. Picking its result recomputes everything as
@@ -836,6 +837,17 @@ function latestOpenFailure() {
   return failed.length ? failed[failed.length - 1].code : null;
 }
 
+// One line under the GWA: the best honor in reach and the average it needs.
+function honorsNeed(data, left) {
+  if (!(data?.gwa > 0) || !left || left.gwaUnits <= 0) return [];
+  const best = gwaOutlook(data.gwa, data.totalUnits, left.gwaUnits, 1.75).bestHonor;
+  const o = best && gwaOutlook(data.gwa, data.totalUnits, left.gwaUnits, best[1]);
+  const text = !best ? 'No Latin honor is in reach now.'
+    : o.status === 'any-pass' ? `${best[0]} holds if you pass everything left.`
+    : `${best[0]} needs an average of ${o.required.toFixed(2)} or better from here.`;
+  return [text + ' ', button({ variant: 'text', text: 'Set a target', onclick: () => document.querySelector('.tab[data-tab="whatif"]').click() })];
+}
+
 // The answer leads: the average needed for the picked target, or the best
 // GWA still possible when the target is out of reach.
 function renderWhatIf() {
@@ -843,6 +855,7 @@ function renderWhatIf() {
   const data = window.gradesData;
   const left = window.requirementsLeft;
   $('whatifNow').textContent = data?.gwa > 0 ? `Your GWA is ${data.gwa.toFixed(4)} now.` : '';
+  $('honorsNeed').replaceChildren(...honorsNeed(data, left));
   if (!data) { el.replaceChildren(); return; }
   if (!left) {
     showNotice(el, { tone: 'warn', icon: 'alert', body: `GradeSim doesn't have the ${getCurrentCurriculum().name} checklist yet, so it can't count your remaining units. Your GWA on the Grades tab still works.` });

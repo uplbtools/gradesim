@@ -267,6 +267,10 @@ fieldset {
   color: var(--muted);
 }
 
+.left-out summary {
+  cursor: pointer;
+}
+
 .stat-row {
   flex-direction: row;
   justify-content: space-between;
@@ -781,6 +785,12 @@ body.needs-program #programLabel {
 .terms-notice,
 #syncNotice .notice {
   margin-bottom: 12px;
+}
+
+#syncNotice:not(:empty) ~ #termsNotice,
+#syncNotice:not(:empty) ~ #updateNotice,
+#termsNotice:not(:empty) ~ #updateNotice {
+  display: none;
 }
 
 /* Semester or year toggle */
