@@ -112,3 +112,9 @@ agree('Target', 3000, r => {
   if (!near(got.ceiling, finish(1))) return `ceiling ${got.ceiling}, reference ${finish(1)}`;
   if (status === 'reachable' && !near(finish(got.required), target)) return `needing ${got.required} lands on ${finish(got.required)}`;
 });
+
+popup.button = (o) => o.text;
+assert.deepStrictEqual(Array.from(popup.honorsNeed({ gwa: 1.5, totalUnits: 60 }, { gwaUnits: 60 })), ['Magna cum laude needs an average of 1.40 or better from here. ', 'Set a target']);
+assert.deepStrictEqual(Array.from(popup.honorsNeed({ gwa: 2.9, totalUnits: 120 }, { gwaUnits: 10 })), ['No Latin honor is in reach now. ', 'Set a target']);
+assert.strictEqual(popup.honorsNeed({ gwa: 1.5, totalUnits: 60 }, null).length, 0);
+console.log('honors line: ok');
