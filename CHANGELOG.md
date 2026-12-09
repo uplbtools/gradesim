@@ -3,6 +3,7 @@
 ## 2.2.8 (unreleased)
 
 - PHYS 72, BIO 130A, MATH 133 and SFI 30 need their prerequisites again, so a failed course can delay the plan as it should.
+- The Wrapped photo button matches the other buttons.
 - Dropdown arrows sit in from the edge.
 
 ## 2.2.7 (2026-12-10)
