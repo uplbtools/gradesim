@@ -16291,24 +16291,12 @@ function countCompletedGE(completedCourses) {
   return completedCourses.filter(c => isGECourse(c.code || c.courseCode, c.title || c.courseTitle)).length;
 }
 
-// How far the planner can trust a program's data, for a low-confidence banner.
-// prereqShare is the share of named courses with prerequisites from the
-// checklist or the catalog (pass UPLB_CATALOG, or load catalog.js first).
-// Under 30% means the plan mostly ignores course order.
-function getProgramDataQuality(programCode, catalog) {
+// Whether the planner can trust a program's data, for a low-confidence banner.
+function getProgramDataQuality(programCode) {
   const program = UPLB_PROGRAMS[programCode];
-  if (!program) return { confident: false, prereqShare: 0, reasons: ['This program is not in GradeSim yet.'] };
-  const cat = catalog || (typeof UPLB_CATALOG !== 'undefined' ? UPLB_CATALOG : {});
-  const named = (program.majorCourses || []).filter(c => !c.genericRequirement);
-  const withPrereqs = named.filter(c => {
-    const entry = cat[normalizeCourseCode(c.code)];
-    return (c.prereqs || []).length > 0 || !!(entry && (entry.pre || entry.co || entry.standing));
-  });
-  const prereqShare = named.length ? withPrereqs.length / named.length : 0;
-  const reasons = [];
-  if (!program.available) reasons.push('The checklist for this program is incomplete, so the plan may miss courses.');
-  if (prereqShare < 0.3) reasons.push(`Only ${Math.round(prereqShare * 100)}% of courses have known prerequisites, so the plan may put courses in the wrong order.`);
-  return { confident: reasons.length === 0, prereqShare, reasons };
+  if (!program) return { confident: false, reasons: ["This program isn't in GradeSim yet."] };
+  const reasons = program.available ? [] : ['The checklist for this program is incomplete, so the plan may miss courses.'];
+  return { confident: reasons.length === 0, reasons };
 }
 
 // For backwards compatibility
