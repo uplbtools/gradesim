@@ -41,8 +41,8 @@ chrome.runtime.onInstalled.addListener(() => chrome.storage.local.remove('update
 
 // Web app bridge (Chrome, Edge, Opera, Brave). The manifest lists
 // https://gradesim.uplb.tools under externally_connectable, so only that site
-// can send these. GRADESIM_PING says whether grades exist and when AMIS was last
-// read; GRADESIM_GET_GRADES returns them with the student's choices in the same
+// can send these. GRADESIM_PING says whether grades exist, when AMIS was last
+// read and why the last read failed; GRADESIM_GET_GRADES returns them with the student's choices in the same
 // shape as Export JSON; GRADESIM_SAVE_PLAN writes planner choices back to local
 // storage. The data goes straight to the page in the browser; nothing is sent
 // over the network.
@@ -83,10 +83,10 @@ if (chrome.runtime.onMessageExternal) {
       return true;
     }
     if (message.type !== 'GRADESIM_PING' && message.type !== 'GRADESIM_GET_GRADES') return false;
-    chrome.storage.local.get(WEB_APP_KEYS).then(data => {
+    chrome.storage.local.get([...WEB_APP_KEYS, 'lastError']).then(({ lastError, ...data }) => {
       const hasGrades = !!(data.gradesData && data.gradesData.student_grades);
       if (message.type === 'GRADESIM_PING') {
-        sendResponse({ hasGrades, fetchedAt: data.fetchedAt || null });
+        sendResponse({ hasGrades, fetchedAt: data.fetchedAt || null, lastError: lastError || null });
         return;
       }
       sendResponse(hasGrades ? {

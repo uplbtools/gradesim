@@ -53,9 +53,9 @@
     if (type !== 'GRADESIM_PING' && type !== 'GRADESIM_GET_GRADES') return;
 
     chrome.storage.local.get(['gradesData', 'fetchedAt', 'selectedProgram', 'selectedTracks', 'selectedSpecializations', 'excludedCourses', 'substitutions',
-      'removals', 'customCourseStatus', 'plannerPins', 'plannerPetitions', 'plannerOptions']).then(data => {
+      'removals', 'customCourseStatus', 'plannerPins', 'plannerPetitions', 'plannerOptions', 'lastError']).then(({ lastError, ...data }) => {
       const hasGrades = !!(data.gradesData && data.gradesData.student_grades);
-      let payload = { hasGrades, fetchedAt: data.fetchedAt || null };
+      let payload = { hasGrades, fetchedAt: data.fetchedAt || null, lastError: lastError || null };
       if (type === 'GRADESIM_GET_GRADES') {
         payload = hasGrades ? {
           ...data,
