@@ -3,7 +3,8 @@
 //
 // Reads every amis-*.json (shape { term_id, classes: [...] }), keeps only the
 // course catalog fields (code, title, units, sem_offered, requisites) for
-// courses that some curriculum.js program lists or a specialization names, and counts in how many
+// every undergraduate/GE course and every course referenced by curriculum.js
+// (including alt, options, and specialization pools), and counts in how many
 // observed 1st sem / 2nd sem / midyear terms each course had an active
 // section. No faculty, room or enrollment data is written.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -26,10 +27,12 @@ const wanted = new Set();
 Object.values(UPLB_PROGRAMS).forEach(p => (p.majorCourses || []).forEach(c => {
   const code = extractCode(c.code);
   if (code) wanted.add(code);
+  (c.alt || []).forEach(a => { const x = extractCode(a); if (x) wanted.add(x); });
+  (c.options || []).forEach(o => { const x = extractCode(o); if (x) wanted.add(x); });
 }));
 // Specialization pools list courses that are not checklist rows.
 Object.values(UPLB_PROGRAMS).forEach(p => Object.values(p.specializations || {})
-  .forEach(s => s.pools.forEach(pool => pool.courses.forEach(code => wanted.add(code)))));
+  .forEach(s => (s.pools || []).forEach(pool => pool.courses.forEach(code => wanted.add(code)))));
 
 const files = readdirSync(dataDir).filter(f => /^amis-.*\.json$/.test(f));
 const terms = [];
@@ -52,7 +55,8 @@ for (const { termId, classes } of sorted) {
     const course = cls.course;
     if (!course) continue;
     const code = normCode(course.course_code);
-    if (!wanted.has(code)) continue;
+    const isUgrd = course.career === 'UGRD' || course.type === 'GE';
+    if (!wanted.has(code) && !isUgrd) continue;
     if (cls.status === 'Active' && cls.max_class_size > 0) activeHere.add(code);
     // Later terms overwrite earlier ones, so the newest catalog text wins.
     const req = combineRequisites(course.requisites || []);

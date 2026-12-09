@@ -168,8 +168,12 @@
                 <input class="wrapped-name" id="wrappedName" type="text" maxlength="40" autocomplete="name">
                 <label class="wrapped-gwa" for="wrappedShow">GWA on the card</label>
                 <select class="wrapped-gwa" id="wrappedShow"></select>
-                <label class="wrapped-check wrapped-photo"><input id="wrappedPhoto" type="checkbox" checked>Leave a spot for my photo</label>
-                <p id="wrappedPhotoHint" class="hint">Add your photo over the picture in Instagram or Facebook.</p>
+                <label class="wrapped-check wrapped-photo"><input id="wrappedPhoto" type="checkbox" checked>Show my photo spot</label>
+                <label for="wrappedPhotoFile">Your photo</label>
+                <input id="wrappedPhotoFile" type="file" accept="image/*">
+                <button id="wrappedPhotoRemove" class="btn btn-secondary" type="button" hidden>Remove photo</button>
+                <p id="wrappedPhotoError" role="alert"></p>
+                <p id="wrappedPhotoHint" class="hint" role="status">Your photo stays here until you close GradeSim. It’s included when you save the card.</p>
               </div>
               <p id="wrappedAmisHint" class="hint" hidden>Open AMIS so GradeSim reads your grades there, and your cards get the From AMIS mark.</p>
             </div>
