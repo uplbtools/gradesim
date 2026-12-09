@@ -4,6 +4,7 @@
 
 - PHYS 72, BIO 130A, MATH 133 and SFI 30 need their prerequisites again, so a failed course can delay the plan as it should.
 - Dropdown arrows sit in from the edge.
+- Save backup and Load backup are now Save a file and Load a file, matching the web app.
 
 ## 2.2.7 (2026-12-10)
 
