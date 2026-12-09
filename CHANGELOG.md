@@ -9,6 +9,7 @@
 - The "Set a target" link under the GWA no longer stretches the line above it.
 - Save backup and Load backup are now Save a file and Load a file, matching the web app.
 - The class planner inside AMIS gets the live AMIS sections and schedules for the term, so it plans with what AMIS shows today.
+- The planner on room-tba.uplb.tools gets the same live AMIS classes when you click Refresh classes from AMIS with AMIS open in another tab.
 
 ## 2.2.7 (2026-12-10)
 

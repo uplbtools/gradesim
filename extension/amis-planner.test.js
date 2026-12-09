@@ -86,6 +86,25 @@ async function page(pages, tokenChange = false) {
   changed({ amisInstructors: { newValue: { fetchedAt: Date.now(), names } } }); animation();
   assert.strictEqual(writes, firstRenderWrites + 1);
 
+  const posts = [];
+  let roomChanged, roomAnimation;
+  const standalone = vm.createContext({
+    document: { createElement: element, documentElement: { dataset: {} }, querySelectorAll: () => [], querySelector: () => ({}) },
+    window: { postMessage: (message, origin) => posts.push([message, origin]) }, location: { origin: 'https://room-tba.uplb.tools' },
+    requestAnimationFrame: callback => { roomAnimation = callback; }, setInterval() {},
+    MutationObserver: class { observe() {} },
+    chrome: { storage: { local: { get: async () => ({}) }, onChanged: { addListener: callback => { roomChanged = callback; } } } },
+  });
+  vm.runInContext(source('amis-data'), standalone);
+  vm.runInContext(source('room-tba'), standalone);
+  await Promise.resolve();
+  roomChanged({ amisInstructors: { newValue: { term: '1262', fetchedAt: Date.now(), names: {}, classes: [{ section: 'A' }] } } });
+  roomAnimation(); roomAnimation();
+  assert.strictEqual(posts.length, 1, 'live classes go to the standalone planner once per fetch');
+  assert.strictEqual(posts[0][0].type, 'ROOM_TBA_LIVE_CLASSES');
+  assert.strictEqual(posts[0][0].term, 1262);
+  assert.strictEqual(posts[0][1], 'https://room-tba.uplb.tools');
+
   let backupBlob;
   const buttons = {};
   const backupContext = vm.createContext({

@@ -46,7 +46,7 @@
     }
     if (token !== localStorage.getItem('auth._token.local')) throw new Error('Your AMIS session changed. Try again.');
     live = { term: Number(term), classes };
-    await chrome.storage.local.set({ amisInstructors: { term: String(term), fetchedAt: Date.now(), names } });
+    await chrome.storage.local.set({ amisInstructors: { term: String(term), fetchedAt: Date.now(), names, classes } });
     return { ok: true };
   }
 

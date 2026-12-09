@@ -4,6 +4,7 @@
   let cache = null;
   const roots = new WeakMap();
   let scheduled = false;
+  let posted = 0;
   const usable = () => cache && Date.now() - cache.fetchedAt < data.maxAge;
 
   function render() {
@@ -24,7 +25,7 @@
       if (roots.has(slot)) continue;
       const root = slot.attachShadow({ mode: 'closed' }); roots.set(slot, root);
       const button = document.createElement('button');
-      button.textContent = 'Refresh professors from AMIS';
+      button.textContent = 'Refresh classes from AMIS';
       button.style.cssText = 'font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:6px 10px;cursor:pointer';
       const status = document.createElement('span'); status.setAttribute('role', 'status'); status.style.marginLeft = '8px';
       root.append(button, status);
@@ -36,6 +37,10 @@
         } catch { status.textContent = 'Reload this page after updating GradeSim.'; }
         finally { button.disabled = false; }
       });
+    }
+    if (usable() && cache.classes && posted !== cache.fetchedAt && document.querySelector('[data-amis-connect]')) {
+      posted = cache.fetchedAt;
+      window.postMessage({ type: 'ROOM_TBA_LIVE_CLASSES', term: Number(cache.term), classes: cache.classes }, location.origin);
     }
     document.documentElement.dataset.gradesimConnected = 'true';
   }
