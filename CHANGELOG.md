@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.7 (unreleased)
+## 2.2.7 (2026-12-10)
 
 - The Grades tab says which Latin honor is in reach and the average it needs, with a link to Target.
 - The popup shows one notice at a time above the tabs.
