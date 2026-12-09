@@ -6,6 +6,7 @@
   const BASE = 'https://api-amis.uplb.edu.ph/api';
   const data = globalThis.GradeSimAmis;
   let pending = null;
+  let live = null;
   void chrome.storage.local.remove('amisInstructors');
   let previousToken = localStorage.getItem('auth._token.local');
 
@@ -28,6 +29,7 @@
     const token = localStorage.getItem('auth._token.local');
     await chrome.storage.local.remove('amisInstructors');
     const names = Object.create(null);
+    const classes = [];
     for (let page = 1; ; page++) {
       const params = new URLSearchParams({ page, items: 10000, status: 'Active', by_term_type: true,
         term_id: term, course_code_like: '--', section_like: '--', class_status: '--' });
@@ -36,12 +38,14 @@
       if (!envelope || !Array.isArray(envelope.data)) throw new Error('AMIS returned an unfamiliar class list.');
       const last = Number(envelope.last_page);
       if (!Number.isSafeInteger(last) || last < page || last > 100) throw new Error('AMIS returned an unfamiliar page count.');
+      classes.push(...envelope.data.map(data.offering));
       const found = data.instructors(envelope.data, term);
       for (const [key, values] of Object.entries(found)) names[key] = [...new Set([...(names[key] || []), ...values])];
       if (page === last) break;
       await new Promise(resolve => setTimeout(resolve, 400));
     }
     if (token !== localStorage.getItem('auth._token.local')) throw new Error('Your AMIS session changed. Try again.');
+    live = { term: Number(term), classes };
     await chrome.storage.local.set({ amisInstructors: { term: String(term), fetchedAt: Date.now(), names } });
     return { ok: true };
   }
@@ -63,6 +67,7 @@
     const token = localStorage.getItem('auth._token.local');
     if (token !== previousToken) {
       previousToken = token;
+      live = null;
       chrome.storage.local.remove('amisInstructors');
     }
     launcher.hidden = !token || token === 'false';
@@ -149,6 +154,10 @@
     let roomTbaReady = false;
     let pendingGradeSimTake = null;
     let pendingRoomTbaImport = null;
+    const sendLive = () => {
+      if (!roomTbaReady || live?.term !== currentTerm || !roomTbaFrame?.contentWindow) return;
+      roomTbaFrame.contentWindow.postMessage({ type: 'ROOM_TBA_LIVE_CLASSES', ...live }, ROOM_TBA_ORIGIN);
+    };
     let gradesimNewTabUrl = buildGradeSimUrl();
     let roomTbaNewTabUrl = buildRoomTbaUrl({
       term: currentTerm,
@@ -249,7 +258,7 @@
       status.textContent = statusFor(activeTab);
 
       if (persist) void chrome.storage.local.set({ [LAST_TAB_KEY]: activeTab }).catch(() => {});
-      if (!isGradeSim && validTerm(currentTerm)) void refresh(currentTerm);
+      if (!isGradeSim && validTerm(currentTerm)) void refresh(currentTerm).then(sendLive);
     }
 
     tabGradeSim.addEventListener('click', () => setActiveTab('gradesim'));
@@ -305,6 +314,7 @@
       if (event.origin === ROOM_TBA_ORIGIN && roomTbaFrame && event.source === roomTbaFrame.contentWindow) {
         if (payload.type === 'ROOM_TBA_PLANNER_READY') {
           roomTbaReady = true;
+          sendLive();
           if (activeTab === 'room-tba') status.textContent = statusFor('room-tba');
           if (pendingRoomTbaImport && roomTbaFrame.contentWindow) {
             roomTbaFrame.contentWindow.postMessage({ type: 'ROOM_TBA_IMPORT_PLAN', ...pendingRoomTbaImport }, ROOM_TBA_ORIGIN);
@@ -343,6 +353,6 @@
     setActiveTab(activeTab, { persist: false });
     dialog.showModal();
     launcher.disabled = false;
-    if (validTerm(currentTerm)) void refresh(currentTerm);
+    if (validTerm(currentTerm)) void refresh(currentTerm).then(sendLive);
   });
 })();

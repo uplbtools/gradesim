@@ -8,6 +8,7 @@
 - Dropdown arrows sit in from the edge.
 - The "Set a target" link under the GWA no longer stretches the line above it.
 - Save backup and Load backup are now Save a file and Load a file, matching the web app.
+- The class planner inside AMIS gets the live AMIS sections and schedules for the term, so it plans with what AMIS shows today.
 
 ## 2.2.7 (2026-12-10)
 
