@@ -1,6 +1,8 @@
 (function () {
   'use strict';
-  const ORIGIN = 'https://room-tba.uplb.tools';
+  const GRADESIM_ORIGIN = 'https://gradesim.uplb.tools';
+  const ROOM_TBA_ORIGIN = 'https://room-tba.uplb.tools';
+  const LAST_TAB_KEY = 'amisPlannerTab';
   const BASE = 'https://api-amis.uplb.edu.ph/api';
   const data = globalThis.GradeSimAmis;
   let pending = null;
@@ -66,63 +68,281 @@
     launcher.hidden = !token || token === 'false';
   }, 2000);
 
+  const validTerm = term => Number.isSafeInteger(Number(term)) && Number(term) >= 1000 && Number(term) <= 9999;
+  const validProgram = program => typeof program === 'string' && /^[A-Z0-9-]{2,20}$/i.test(program.trim());
+  function validCodes(codes) {
+    if (!Array.isArray(codes) || !codes.length || codes.length > 30) return null;
+    const out = [];
+    for (const code of codes) {
+      if (typeof code !== 'string') return null;
+      const trimmed = code.trim();
+      if (!trimmed || trimmed.length > 32) return null;
+      out.push(trimmed);
+    }
+    return out;
+  }
+
+  function encodePlan(term, refs) {
+    const json = JSON.stringify({ v: 1, t: Number(term), s: refs });
+    return btoa(String.fromCharCode(...new TextEncoder().encode(json)))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function buildGradeSimUrl({ take, term, embedded = false } = {}) {
+    const url = new URL(embedded ? '/amis-planner/' : '/?from=extension#planner', GRADESIM_ORIGIN);
+    if (take?.length && validTerm(term)) {
+      url.searchParams.set('take', take.join(','));
+      url.searchParams.set('term', String(term));
+    }
+    return url.href;
+  }
+
+  function buildRoomTbaUrl({ term, refs, program, embedded = false } = {}) {
+    const url = new URL(embedded ? '/amis-planner' : '/planner', ROOM_TBA_ORIGIN);
+    if (validTerm(term)) url.searchParams.set('term', String(term));
+    if (refs?.length && validTerm(term)) url.searchParams.set('plan', encodePlan(term, refs));
+    if (validProgram(program)) url.searchParams.set('program', program.trim().toUpperCase());
+    return url.href;
+  }
+
   function element(tag, text) {
     const el = document.createElement(tag);
     if (text) el.textContent = text;
     return el;
   }
+
   const host = element('div');
   const root = host.attachShadow({ mode: 'closed' });
   const style = element('style');
-  style.textContent = `:host{all:initial;font:14px/1.5 system-ui;color:#292524}button,a{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #bd8618;outline-offset:3px}.launch{position:fixed;bottom:20px;right:20px;z-index:2147483646;border:0;border-radius:8px;padding:12px 18px;background:#7b1113;color:white;box-shadow:0 4px 14px #0003}dialog{position:fixed;inset:0;width:calc(100vw - 24px);height:calc(100dvh - 24px);max-width:none;max-height:none;margin:auto;padding:0;border:0;border-radius:8px;background:#faf9f6;color:#292524}dialog::backdrop{background:#0007}.panel{display:flex;flex-direction:column;height:100%}header{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1px solid #d6d3d1}header strong{margin-right:auto}header a{color:#7b1113}header button{padding:6px 12px;border:1px solid #d6d3d1;border-radius:6px;background:white}iframe{width:100%;flex:1;border:0;min-height:0}.status{margin:0;padding:6px 16px;font-size:12px} [hidden]{display:none!important}@media(max-width:600px){header{gap:8px;flex-wrap:wrap}dialog{width:100vw;height:100dvh;border-radius:0}header strong{width:100%}}`;
+  style.textContent = `:host{all:initial;font:14px/1.5 system-ui;color:#292524}button,a{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #bd8618;outline-offset:3px}.launch{position:fixed;bottom:20px;right:20px;z-index:2147483646;border:0;border-radius:8px;padding:12px 18px;background:#7b1113;color:white;box-shadow:0 4px 14px #0003}dialog{position:fixed;inset:0;width:calc(100vw - 24px);height:calc(100dvh - 24px);max-width:none;max-height:none;margin:auto;padding:0;border:0;border-radius:8px;background:#faf9f6;color:#292524}dialog::backdrop{background:#0007}.panel{display:flex;flex-direction:column;height:100%}header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #d6d3d1}.brand{font-weight:700;margin-right:4px}.tabs{display:flex;gap:4px;margin-right:auto;background:#efede8;padding:3px;border-radius:8px}.tab{border:0;border-radius:6px;padding:5px 12px;background:transparent;color:#57534e;font-weight:500}.tab[aria-selected="true"]{background:white;color:#7b1113;font-weight:600;box-shadow:0 1px 2px #0001}header a{color:#7b1113}header .close{padding:6px 12px;border:1px solid #d6d3d1;border-radius:6px;background:white}.frames{flex:1;display:flex;min-height:0}iframe{width:100%;height:100%;flex:1;border:0;min-height:0}.status{margin:0;padding:6px 16px;font-size:12px;color:#57534e;border-bottom:1px solid #e7e5e4}[hidden]{display:none!important}@media(max-width:640px){header{gap:8px;flex-wrap:wrap}dialog{width:100vw;height:100dvh;border-radius:0}.tabs{order:3;width:100%;margin-right:0}.tab{flex:1}.brand{margin-right:auto}}`;
   root.append(style);
-  const launcher = element('button', 'Open class planner');
+  const launcher = element('button', 'Open planner');
   launcher.className = 'launch';
   launcher.hidden = !previousToken || previousToken === 'false';
   root.append(launcher);
   document.documentElement.append(host);
+
   let dialog;
   launcher.addEventListener('click', async () => {
-    if (dialog) { dialog.showModal(); return; }
+    if (dialog) {
+      dialog.showModal();
+      return;
+    }
     if (launcher.disabled) return;
     launcher.disabled = true;
-    const { enlisted } = await chrome.storage.local.get('enlisted').catch(() => ({}));
-    let term = Math.max(...Object.keys(enlisted || {}).map(Number));
+
+    const stored = await chrome.storage.local.get(['enlisted', 'selectedProgram', LAST_TAB_KEY]).catch(() => ({}));
+    const enlisted = stored.enlisted || {};
+    let currentProgram = validProgram(stored.selectedProgram) ? stored.selectedProgram.trim().toUpperCase() : null;
+    const savedKeys = Object.keys(enlisted).map(Number).filter(validTerm);
+    let currentTerm = savedKeys.length ? Math.max(...savedKeys) : null;
     try {
       const schedule = await get('/scheduled-features/student_enlistment?role=student');
-      term = schedule.nextSchedule?.term_id || schedule.activeTerm?.term_id || term;
+      const detected = schedule.nextSchedule?.term_id || schedule.activeTerm?.term_id;
+      if (validTerm(detected)) currentTerm = Number(detected);
     } catch { /* The planner can still open with its saved term. */ }
-    const url = new URL('/amis-planner', ORIGIN);
-    if (Number.isSafeInteger(Number(term)) && Number(term) > 0) url.searchParams.set('term', term);
-    if (enlisted?.[term]?.length) {
-      const json = JSON.stringify({ v: 1, t: Number(term), s: enlisted[term] });
-      const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      url.searchParams.set('plan', encoded);
-    }
+
+    let activeTab = stored[LAST_TAB_KEY] === 'room-tba' ? 'room-tba' : 'gradesim';
+    let gradesimFrame = null;
+    let roomTbaFrame = null;
+    let gradesimReady = false;
+    let roomTbaReady = false;
+    let pendingGradeSimTake = null;
+    let pendingRoomTbaImport = null;
+    let gradesimNewTabUrl = buildGradeSimUrl();
+    let roomTbaNewTabUrl = buildRoomTbaUrl({
+      term: currentTerm,
+      refs: validTerm(currentTerm) && enlisted[currentTerm]?.length ? enlisted[currentTerm] : null,
+      program: currentProgram,
+    });
+
     dialog = element('dialog');
-    dialog.setAttribute('aria-label', 'Room TBA class planner');
-    const panel = element('div'); panel.className = 'panel';
+    dialog.setAttribute('aria-label', 'GradeSim and Room TBA planner');
+    const panel = element('div');
+    panel.className = 'panel';
     const header = element('header');
-    header.append(element('strong', 'Room TBA in AMIS'));
-    const progress = element('a', 'Course progress');
-    progress.href = 'https://gradesim.uplb.tools/?from=extension#planner'; progress.target = '_blank'; progress.rel = 'noopener noreferrer';
+    const brand = element('strong', 'GradeSim');
+    brand.className = 'brand';
+
+    const tablist = element('div');
+    tablist.className = 'tabs';
+    tablist.setAttribute('role', 'tablist');
+    tablist.setAttribute('aria-label', 'Planner views');
+
+    const tabGradeSim = element('button', 'Course planner');
+    tabGradeSim.id = 'tab-gradesim';
+    tabGradeSim.className = 'tab';
+    tabGradeSim.type = 'button';
+    tabGradeSim.setAttribute('role', 'tab');
+
+    const tabRoomTba = element('button', 'Class schedule');
+    tabRoomTba.id = 'tab-room-tba';
+    tabRoomTba.className = 'tab';
+    tabRoomTba.type = 'button';
+    tabRoomTba.setAttribute('role', 'tab');
+    tablist.append(tabGradeSim, tabRoomTba);
+
     const fallback = element('a', 'Open in a new tab');
-    fallback.href = url.href; fallback.target = '_blank'; fallback.rel = 'noopener noreferrer';
+    fallback.target = '_blank';
+    fallback.rel = 'noopener noreferrer';
     const close = element('button', 'Close');
+    close.className = 'close';
+    close.type = 'button';
     close.addEventListener('click', () => dialog.close());
-    header.append(progress, fallback, close);
-    const status = element('p', 'Loading the planner. If it doesn’t appear, open it in a new tab.'); status.className = 'status';
+    header.append(brand, tablist, fallback, close);
+
+    const status = element('p');
+    status.className = 'status';
     status.setAttribute('role', 'status');
-    const frame = element('iframe');
-    frame.title = 'Room TBA class planner'; frame.referrerPolicy = 'no-referrer'; frame.src = url.href;
-    const onReady = event => {
-      if (event.origin !== ORIGIN || event.source !== frame.contentWindow || !['ROOM_TBA_PLANNER_READY', 'ROOM_TBA_PLANNER_CLOSE'].includes(event.data?.type)) return;
-      if (event.data.type === 'ROOM_TBA_PLANNER_CLOSE') { dialog.close(); return; }
-      status.textContent = 'Your plan is saved on this device. AMIS enlistment stays under your control.';
+
+    const frames = element('div');
+    frames.className = 'frames';
+
+    function statusFor(tab) {
+      if (tab === 'gradesim') {
+        return gradesimReady
+          ? 'Course planner ready. Your grades and plan stay in your browser.'
+          : 'Loading course planner. If it doesn’t appear, open it in a new tab.';
+      }
+      return roomTbaReady
+        ? 'Your plan is saved on this device. AMIS enlistment stays under your control.'
+        : 'Loading class schedule. If it doesn’t appear, open it in a new tab.';
+    }
+
+    function mountGradeSim(handoff) {
+      if (gradesimFrame) return;
+      gradesimFrame = element('iframe');
+      gradesimFrame.title = 'GradeSim course planner';
+      gradesimFrame.referrerPolicy = 'no-referrer';
+      gradesimFrame.src = buildGradeSimUrl({ take: handoff?.codes, term: handoff?.term, embedded: true });
+      gradesimNewTabUrl = buildGradeSimUrl({ take: handoff?.codes, term: handoff?.term, embedded: false });
+      frames.append(gradesimFrame);
+    }
+
+    function mountRoomTba(handoff) {
+      if (roomTbaFrame) return;
+      const term = handoff?.term ?? currentTerm;
+      const refs = handoff?.refs ?? (validTerm(term) && enlisted[term]?.length ? enlisted[term] : null);
+      const program = handoff?.program ?? currentProgram;
+      roomTbaFrame = element('iframe');
+      roomTbaFrame.title = 'Room TBA class schedule';
+      roomTbaFrame.referrerPolicy = 'no-referrer';
+      roomTbaFrame.src = buildRoomTbaUrl({ term, refs, program, embedded: true });
+      roomTbaNewTabUrl = buildRoomTbaUrl({ term, refs, program, embedded: false });
+      frames.append(roomTbaFrame);
+    }
+
+    function setActiveTab(tab, { persist = true, handoff = null } = {}) {
+      activeTab = tab === 'room-tba' ? 'room-tba' : 'gradesim';
+      const isGradeSim = activeTab === 'gradesim';
+      tabGradeSim.setAttribute('aria-selected', isGradeSim ? 'true' : 'false');
+      tabGradeSim.tabIndex = isGradeSim ? 0 : -1;
+      tabRoomTba.setAttribute('aria-selected', isGradeSim ? 'false' : 'true');
+      tabRoomTba.tabIndex = isGradeSim ? -1 : 0;
+
+      if (isGradeSim) mountGradeSim(handoff);
+      else mountRoomTba(handoff);
+
+      if (gradesimFrame) gradesimFrame.hidden = !isGradeSim;
+      if (roomTbaFrame) roomTbaFrame.hidden = isGradeSim;
+      fallback.href = isGradeSim ? gradesimNewTabUrl : roomTbaNewTabUrl;
+      status.textContent = statusFor(activeTab);
+
+      if (persist) void chrome.storage.local.set({ [LAST_TAB_KEY]: activeTab }).catch(() => {});
+      if (!isGradeSim && validTerm(currentTerm)) void refresh(currentTerm);
+    }
+
+    tabGradeSim.addEventListener('click', () => setActiveTab('gradesim'));
+    tabRoomTba.addEventListener('click', () => setActiveTab('room-tba'));
+    tablist.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const next = activeTab === 'gradesim' ? 'room-tba' : 'gradesim';
+      setActiveTab(next);
+      (next === 'gradesim' ? tabGradeSim : tabRoomTba).focus();
+    });
+
+    const onMessage = event => {
+      const payload = event.data;
+      if (!payload || typeof payload !== 'object') return;
+      if (event.origin === GRADESIM_ORIGIN && gradesimFrame && event.source === gradesimFrame.contentWindow) {
+        if (payload.type === 'GRADESIM_PLANNER_READY') {
+          gradesimReady = true;
+          if (activeTab === 'gradesim') status.textContent = statusFor('gradesim');
+          if (pendingGradeSimTake && gradesimFrame.contentWindow) {
+            gradesimFrame.contentWindow.postMessage({ type: 'GRADESIM_TAKE_COURSES', ...pendingGradeSimTake }, GRADESIM_ORIGIN);
+            pendingGradeSimTake = null;
+          }
+          return;
+        }
+        if (payload.type === 'GRADESIM_PLANNER_CLOSE') {
+          dialog.close();
+          return;
+        }
+        if (payload.type === 'GRADESIM_OPEN_ROOM_TBA') {
+          const codes = validCodes(payload.codes);
+          if (!validTerm(payload.term) || !codes) return;
+          currentTerm = Number(payload.term);
+          const program = validProgram(payload.program) ? payload.program.trim().toUpperCase() : currentProgram;
+          if (program) currentProgram = program;
+          const refs = codes.map(c => [c, '', '']);
+          const plan = encodePlan(currentTerm, refs);
+          roomTbaNewTabUrl = buildRoomTbaUrl({ term: currentTerm, refs, program, embedded: false });
+          if (!roomTbaFrame) {
+            setActiveTab('room-tba', { handoff: { term: currentTerm, refs, program } });
+          } else {
+            setActiveTab('room-tba');
+            if (roomTbaReady && roomTbaFrame.contentWindow) {
+              roomTbaFrame.contentWindow.postMessage({ type: 'ROOM_TBA_IMPORT_PLAN', term: currentTerm, plan, program }, ROOM_TBA_ORIGIN);
+            } else {
+              pendingRoomTbaImport = { term: currentTerm, plan, program };
+            }
+          }
+        }
+        return;
+      }
+
+      if (event.origin === ROOM_TBA_ORIGIN && roomTbaFrame && event.source === roomTbaFrame.contentWindow) {
+        if (payload.type === 'ROOM_TBA_PLANNER_READY') {
+          roomTbaReady = true;
+          if (activeTab === 'room-tba') status.textContent = statusFor('room-tba');
+          if (pendingRoomTbaImport && roomTbaFrame.contentWindow) {
+            roomTbaFrame.contentWindow.postMessage({ type: 'ROOM_TBA_IMPORT_PLAN', ...pendingRoomTbaImport }, ROOM_TBA_ORIGIN);
+            pendingRoomTbaImport = null;
+          }
+          return;
+        }
+        if (payload.type === 'ROOM_TBA_PLANNER_CLOSE') {
+          dialog.close();
+          return;
+        }
+        if (payload.type === 'ROOM_TBA_OPEN_GRADESIM') {
+          const codes = validCodes(payload.codes);
+          if (!validTerm(payload.term) || !codes) return;
+          const term = Number(payload.term);
+          gradesimNewTabUrl = buildGradeSimUrl({ take: codes, term, embedded: false });
+          if (!gradesimFrame) {
+            setActiveTab('gradesim', { handoff: { term, codes } });
+          } else {
+            setActiveTab('gradesim');
+            if (gradesimReady && gradesimFrame.contentWindow) {
+              gradesimFrame.contentWindow.postMessage({ type: 'GRADESIM_TAKE_COURSES', term, codes }, GRADESIM_ORIGIN);
+            } else {
+              pendingGradeSimTake = { term, codes };
+            }
+          }
+        }
+      }
     };
-    window.addEventListener('message', onReady);
+
+    window.addEventListener('message', onMessage);
     dialog.addEventListener('close', () => launcher.focus());
-    panel.append(header, status, frame); dialog.append(panel); root.append(dialog); dialog.showModal(); launcher.disabled = false;
-    if (Number.isFinite(term)) void refresh(term);
+    panel.append(header, status, frames);
+    dialog.append(panel);
+    root.append(dialog);
+    setActiveTab(activeTab, { persist: false });
+    dialog.showModal();
+    launcher.disabled = false;
+    if (validTerm(currentTerm)) void refresh(currentTerm);
   });
 })();

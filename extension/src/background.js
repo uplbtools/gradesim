@@ -43,14 +43,45 @@ chrome.runtime.onInstalled.addListener(() => chrome.storage.local.remove('update
 // https://gradesim.uplb.tools under externally_connectable, so only that site
 // can send these. GRADESIM_PING says whether grades exist and when AMIS was last
 // read; GRADESIM_GET_GRADES returns them with the student's choices in the same
-// shape as Export JSON. The data goes straight to the page in the browser;
-// nothing is sent over the network.
+// shape as Export JSON; GRADESIM_SAVE_PLAN writes planner choices back to local
+// storage. The data goes straight to the page in the browser; nothing is sent
+// over the network.
 const WEB_APP_ORIGIN = 'https://gradesim.uplb.tools';
 const WEB_APP_KEYS = ['gradesData', 'fetchedAt', 'selectedProgram', 'selectedTracks', 'selectedSpecializations', 'excludedCourses', 'substitutions',
   'removals', 'customCourseStatus', 'plannerPins', 'plannerPetitions', 'plannerOptions'];
+const PLAN_OBJECT_KEYS = ['selectedTracks', 'selectedSpecializations', 'customCourseStatus', 'plannerPins', 'plannerPetitions', 'plannerOptions'];
+const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function sanitizePlanPatch(payload) {
+  if (!isPlainObject(payload)) return null;
+  const clean = {};
+  if (typeof payload.selectedProgram === 'string' && /^[A-Z0-9-]{2,20}$/.test(payload.selectedProgram)) {
+    clean.selectedProgram = payload.selectedProgram;
+  }
+  for (const key of PLAN_OBJECT_KEYS) {
+    if (isPlainObject(payload[key])) clean[key] = payload[key];
+  }
+  return Object.keys(clean).length ? clean : null;
+}
+
 if (chrome.runtime.onMessageExternal) {
   chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
     if (sender.origin !== WEB_APP_ORIGIN || !message) return false;
+    if (message.type === 'GRADESIM_SAVE_PLAN') {
+      const clean = sanitizePlanPatch(message.payload);
+      if (!clean) {
+        sendResponse({ ok: false });
+        return false;
+      }
+      Promise.resolve(clean.selectedTracks ? chrome.storage.local.get('selectedTracks') : null)
+        .then(existing => {
+          if (clean.selectedTracks && isPlainObject(existing?.selectedTracks)) {
+            clean.selectedTracks = { ...existing.selectedTracks, ...clean.selectedTracks };
+          }
+          return chrome.storage.local.set(clean);
+        })
+        .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+      return true;
+    }
     if (message.type !== 'GRADESIM_PING' && message.type !== 'GRADESIM_GET_GRADES') return false;
     chrome.storage.local.get(WEB_APP_KEYS).then(data => {
       const hasGrades = !!(data.gradesData && data.gradesData.student_grades);
