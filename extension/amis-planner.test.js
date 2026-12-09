@@ -95,5 +95,273 @@ async function page(pages, tokenChange = false) {
   const backup = JSON.parse(await backupBlob.text());
   assert.deepStrictEqual(backup.gradesData, { student_grades: {} });
   assert.strictEqual(backup.amisInstructors, undefined);
-  console.log('amis-planner.test.js: extraction, pagination, hidden faculty, account changes and failure handling pass');
+
+  // Static check: Firefox review rejects innerHTML/outerHTML/insertAdjacentHTML.
+  for (const name of ['amis-planner', 'background', 'bridge']) {
+    assert(!/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/.test(source(name)), `${name}.js must not use innerHTML/outerHTML/insertAdjacentHTML`);
+  }
+
+  // Unified dialog tabs, memory, lazy mounting, and bidirectional handoff.
+  async function mountDialog(initialStore = {}) {
+    const store = JSON.parse(JSON.stringify(initialStore));
+    const windowListeners = new Map();
+    function makeEl(tag) {
+      const el = {
+        tagName: tag.toUpperCase(),
+        children: [],
+        attrs: {},
+        listeners: {},
+        hidden: false,
+        open: false,
+        textContent: '',
+        className: '',
+        href: '',
+        src: '',
+        tabIndex: 0,
+        posted: [],
+        append(...nodes) { this.children.push(...nodes); },
+        attachShadow() { return makeEl('shadow-root'); },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k]; },
+        addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+        showModal() { this.open = true; },
+        close() { this.open = false; (this.listeners.close || []).forEach(fn => fn()); },
+        focus() {},
+        async click() { for (const fn of this.listeners.click || []) await fn(); },
+      };
+      if (tag === 'iframe') {
+        el.contentWindow = { postMessage(data, origin) { el.posted.push({ data, origin }); } };
+      }
+      return el;
+    }
+    const created = [];
+    const docEl = makeEl('html');
+    const context = {
+      URL, URLSearchParams, AbortSignal, TextEncoder, btoa, setTimeout, setInterval() {},
+      localStorage: { getItem: key => key === 'auth._token.local' ? 'Bearer synthetic-token' : null },
+      window: {
+        addEventListener(type, fn) { (windowListeners.get(type) || windowListeners.set(type, []).get(type)).push(fn); },
+        dispatchMessage(event) { (windowListeners.get('message') || []).forEach(fn => fn(event)); },
+      },
+      document: {
+        documentElement: docEl,
+        createElement(tag) { const el = makeEl(tag); created.push(el); return el; },
+      },
+      chrome: {
+        storage: { local: {
+          get: async keys => {
+            if (Array.isArray(keys)) return Object.fromEntries(keys.map(k => [k, store[k]]));
+            return { ...store };
+          },
+          set: async value => Object.assign(store, value),
+          remove: async key => { delete store[key]; },
+        } },
+        runtime: { onMessage: { addListener() {} } },
+      },
+      fetch: async url => {
+        if (String(url).includes('student_enlistment')) {
+          return { ok: true, status: 200, json: async () => ({ nextSchedule: { term_id: 1262 } }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ classes: { data: [], last_page: 1 } }) };
+      },
+    };
+    vm.createContext(context);
+    vm.runInContext(source('amis-data'), context);
+    vm.runInContext(source('amis-planner'), context);
+    const launcher = created.find(el => el.tagName === 'BUTTON' && el.textContent === 'Open planner');
+    assert(launcher, 'launcher button must say Open planner');
+    await launcher.click();
+    const tabGradeSim = created.find(el => el.id === 'tab-gradesim');
+    const tabRoomTba = created.find(el => el.id === 'tab-room-tba');
+    const fallback = created.find(el => el.tagName === 'A');
+    const dialog = created.find(el => el.tagName === 'DIALOG');
+    const frames = () => created.filter(el => el.tagName === 'IFRAME');
+    return { store, context, dialog, tabGradeSim, tabRoomTba, fallback, frames };
+  }
+
+  // Default opens on GradeSim Course planner and switches to Room TBA lazily.
+  let ui = await mountDialog({
+    selectedProgram: 'BSCS',
+    enlisted: { 1262: [['CMSC 128', 'AB-1L', 'LEC']] },
+  });
+  assert.strictEqual(ui.tabGradeSim.getAttribute('aria-selected'), 'true');
+  assert.strictEqual(ui.tabRoomTba.getAttribute('aria-selected'), 'false');
+  assert.strictEqual(ui.frames().length, 1);
+  assert.strictEqual(ui.frames()[0].src, 'https://gradesim.uplb.tools/amis-planner/');
+  assert.strictEqual(ui.fallback.href, 'https://gradesim.uplb.tools/?from=extension#planner');
+
+  await ui.tabRoomTba.click();
+  assert.strictEqual(ui.store.amisPlannerTab, 'room-tba');
+  assert.strictEqual(ui.tabRoomTba.getAttribute('aria-selected'), 'true');
+  assert.strictEqual(ui.frames().length, 2);
+  const rtbaFrame = ui.frames()[1];
+  const rtbaUrl = new URL(rtbaFrame.src);
+  assert.strictEqual(rtbaUrl.origin + rtbaUrl.pathname, 'https://room-tba.uplb.tools/amis-planner');
+  assert.strictEqual(rtbaUrl.searchParams.get('term'), '1262');
+  assert.strictEqual(rtbaUrl.searchParams.get('program'), 'BSCS');
+  assert(rtbaUrl.searchParams.get('plan'));
+
+  // Reopening with saved amisPlannerTab opens Room TBA first.
+  const ui2 = await mountDialog({ amisPlannerTab: 'room-tba', selectedProgram: 'BSCS' });
+  assert.strictEqual(ui2.tabRoomTba.getAttribute('aria-selected'), 'true');
+  assert.strictEqual(ui2.frames().length, 1);
+  assert(ui2.frames()[0].src.startsWith('https://room-tba.uplb.tools/amis-planner'));
+
+  // Spoofed origin/source ignored; valid GRADESIM_OPEN_ROOM_TBA imports into Room TBA.
+  const gsFrame = ui.frames()[0];
+  ui.context.window.dispatchMessage({
+    origin: 'https://evil.example',
+    source: gsFrame.contentWindow,
+    data: { type: 'GRADESIM_OPEN_ROOM_TBA', term: 1262, codes: ['CMSC 130'], program: 'BSCS' },
+  });
+  assert.strictEqual(rtbaFrame.posted.length, 0);
+
+  // Ready Room TBA receives ROOM_TBA_IMPORT_PLAN in-place.
+  ui.context.window.dispatchMessage({
+    origin: 'https://room-tba.uplb.tools',
+    source: rtbaFrame.contentWindow,
+    data: { type: 'ROOM_TBA_PLANNER_READY' },
+  });
+  ui.context.window.dispatchMessage({
+    origin: 'https://gradesim.uplb.tools',
+    source: gsFrame.contentWindow,
+    data: { type: 'GRADESIM_OPEN_ROOM_TBA', term: 1262, codes: ['CMSC 130'], program: 'BSCS' },
+  });
+  assert.strictEqual(ui.tabRoomTba.getAttribute('aria-selected'), 'true');
+  assert.strictEqual(rtbaFrame.posted.length, 1);
+  assert.strictEqual(rtbaFrame.posted[0].origin, 'https://room-tba.uplb.tools');
+  assert.strictEqual(rtbaFrame.posted[0].data.type, 'ROOM_TBA_IMPORT_PLAN');
+  assert.strictEqual(rtbaFrame.posted[0].data.program, 'BSCS');
+
+  // Ready GradeSim receives GRADESIM_TAKE_COURSES when Room TBA sends courses back.
+  ui.context.window.dispatchMessage({
+    origin: 'https://gradesim.uplb.tools',
+    source: gsFrame.contentWindow,
+    data: { type: 'GRADESIM_PLANNER_READY' },
+  });
+  ui.context.window.dispatchMessage({
+    origin: 'https://room-tba.uplb.tools',
+    source: rtbaFrame.contentWindow,
+    data: { type: 'ROOM_TBA_OPEN_GRADESIM', term: 1262, codes: ['CMSC 128', 'CMSC 130'] },
+  });
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.strictEqual(ui.tabGradeSim.getAttribute('aria-selected'), 'true');
+  assert.strictEqual(gsFrame.posted.length, 1);
+  assert.strictEqual(gsFrame.posted[0].origin, 'https://gradesim.uplb.tools');
+  assert.deepStrictEqual(plain(gsFrame.posted[0].data), {
+    type: 'GRADESIM_TAKE_COURSES',
+    term: 1262,
+    codes: ['CMSC 128', 'CMSC 130'],
+  });
+
+  // First-time handoff from Room TBA mounts GradeSim with ?take=&term=.
+  ui2.context.window.dispatchMessage({
+    origin: 'https://room-tba.uplb.tools',
+    source: ui2.frames()[0].contentWindow,
+    data: { type: 'ROOM_TBA_OPEN_GRADESIM', term: 1262, codes: ['CMSC 128'] },
+  });
+  assert.strictEqual(ui2.frames().length, 2);
+  const handoffUrl = new URL(ui2.frames()[1].src);
+  assert.strictEqual(handoffUrl.origin + handoffUrl.pathname, 'https://gradesim.uplb.tools/amis-planner/');
+  assert.strictEqual(handoffUrl.searchParams.get('take'), 'CMSC 128');
+  assert.strictEqual(handoffUrl.searchParams.get('term'), '1262');
+
+  // background.js GRADESIM_SAVE_PLAN sanitizes keys, merges selectedTracks, and checks origin.
+  const bgStore = { selectedTracks: { BSBIO: 'micro' }, gradesData: { student_grades: { 1261: { values: [] } } } };
+  let externalHandler;
+  const bgCtx = vm.createContext({
+    URL,
+    chrome: {
+      storage: {
+        local: {
+          get: async keys => (typeof keys === 'string' ? { [keys]: bgStore[keys] } : { ...bgStore }),
+          set: async value => Object.assign(bgStore, value),
+          remove: async () => {},
+          clear: async () => {},
+        },
+        onChanged: { addListener() {} },
+      },
+      action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
+      tabs: { query: async () => [], sendMessage: async () => {} },
+      runtime: {
+        onMessage: { addListener() {} },
+        onMessageExternal: { addListener(fn) { externalHandler = fn; } },
+        onUpdateAvailable: { addListener() {} },
+        onInstalled: { addListener() {} },
+      },
+    },
+  });
+  vm.runInContext(source('background'), bgCtx);
+  const sendExternal = (origin, message) => new Promise(resolve => {
+    const handled = externalHandler(message, { origin }, resolve);
+    if (!handled) resolve({ rejected: true });
+  });
+  assert.deepStrictEqual(
+    await sendExternal('https://evil.example', { type: 'GRADESIM_SAVE_PLAN', payload: { selectedProgram: 'BSCS' } }),
+    { rejected: true },
+  );
+  const saveRes = await sendExternal('https://gradesim.uplb.tools', {
+    type: 'GRADESIM_SAVE_PLAN',
+    payload: {
+      selectedProgram: 'BSCS',
+      selectedTracks: { BSCS: 'sp' },
+      plannerPins: { 'CMSC 128': 6079 },
+      gradesData: { hacked: true },
+      amisInstructors: { leaked: true },
+      unknownKey: 'nope',
+    },
+  });
+  assert.deepStrictEqual(plain(saveRes), { ok: true });
+  assert.strictEqual(bgStore.selectedProgram, 'BSCS');
+  assert.deepStrictEqual(plain(bgStore.selectedTracks), { BSBIO: 'micro', BSCS: 'sp' });
+  assert.deepStrictEqual(plain(bgStore.plannerPins), { 'CMSC 128': 6079 });
+  assert.deepStrictEqual(plain(bgStore.gradesData), { student_grades: { 1261: { values: [] } } });
+  assert.strictEqual(bgStore.amisInstructors, undefined);
+  assert.strictEqual(bgStore.unknownKey, undefined);
+
+  // bridge.js GRADESIM_SAVE_PLAN sanitizes keys and replies over window.postMessage.
+  const bridgeStore = { selectedTracks: { BSBIO: 'micro' } };
+  let bridgeListener;
+  const bridgeReplies = [];
+  const bridgeWin = {
+    location: { origin: 'https://gradesim.uplb.tools' },
+    addEventListener(type, fn) { if (type === 'message') bridgeListener = fn; },
+    postMessage(msg, origin) { bridgeReplies.push({ msg, origin }); },
+  };
+  const bridgeCtx = vm.createContext({
+    window: bridgeWin,
+    chrome: {
+      storage: {
+        local: {
+          get: async keys => (typeof keys === 'string' ? { [keys]: bridgeStore[keys] } : { ...bridgeStore }),
+          set: async value => Object.assign(bridgeStore, value),
+        },
+      },
+    },
+  });
+  vm.runInContext(source('bridge'), bridgeCtx);
+  bridgeListener({
+    source: bridgeWin,
+    origin: 'https://gradesim.uplb.tools',
+    data: {
+      type: 'GRADESIM_SAVE_PLAN',
+      payload: {
+        selectedProgram: 'BSCS',
+        selectedTracks: { BSCS: 'thesis' },
+        customCourseStatus: { 'CMSC 21': 'inprogress' },
+        gradesData: { bad: true },
+      },
+    },
+  });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.strictEqual(bridgeStore.selectedProgram, 'BSCS');
+  assert.deepStrictEqual(plain(bridgeStore.selectedTracks), { BSBIO: 'micro', BSCS: 'thesis' });
+  assert.deepStrictEqual(plain(bridgeStore.customCourseStatus), { 'CMSC 21': 'inprogress' });
+  assert.strictEqual(bridgeStore.gradesData, undefined);
+  assert.deepStrictEqual(plain(bridgeReplies[0]), {
+    msg: { type: 'GRADESIM_REPLY', request: 'GRADESIM_SAVE_PLAN', payload: { ok: true } },
+    origin: 'https://gradesim.uplb.tools',
+  });
+
+  console.log('amis-planner.test.js: extraction, pagination, hidden faculty, account changes, unified tabs, handoff, bridge sync, and failure handling pass');
 })().catch(error => { console.error(error); process.exit(1); });
