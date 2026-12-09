@@ -140,5 +140,7 @@ assert.ok(['CERP 122', 'CERP 162', 'CERP 163', 'CERP 164', 'CERP 165', 'CERP 166
 assert.ok(!hsp.some(c => c.startsWith('MAJ ')), 'Human Settlements Planning leaves no major row open');
 assert.strictEqual(UPLB_PROGRAMS.BSEE.majorCourses.find(c => c.code === 'EE 198').year, 2, 'EE 198 is in the midyear after second year');
 
+assert.deepStrictEqual(UPLB_CATALOG['PHYS 72'].pre, [['PHYS 71']], 'a newer AMIS record with no requisites keeps the older ones');
+
 assert.deepStrictEqual(failures, [], `\n${failures.join('\n')}`);
 console.log(`curriculum-data.test.js: ${available.length} available programs pass`);
