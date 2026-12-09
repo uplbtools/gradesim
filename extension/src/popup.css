@@ -787,6 +787,12 @@ body.needs-program #programLabel {
   margin-bottom: 12px;
 }
 
+#syncNotice:not(:empty) ~ #termsNotice,
+#syncNotice:not(:empty) ~ #updateNotice,
+#termsNotice:not(:empty) ~ #updateNotice {
+  display: none;
+}
+
 /* Semester or year toggle */
 .view-toggle {
   display: flex;
