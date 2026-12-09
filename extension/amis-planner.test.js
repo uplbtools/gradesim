@@ -49,6 +49,11 @@ async function page(pages, tokenChange = false) {
 
   assert.strictEqual(Object.keys(p.data.instructors([{ ...row, term_id: 1261, parent: { ...parent, term_id: 1261 } }], 1262)).length, 0);
 
+  const sent = JSON.stringify(p.data.offering({ ...row, id: 7, term_id: 1262, course: { course_code: 'CMSC 12', title: 'Programming' },
+    class_dates: [{ date: 'M', start_time: '7:00AM', end_time: '10:00AM', faculty: faculty('SYNTHETIC TEACHER') }] }));
+  assert(sent.includes('7:00AM') && sent.includes('"A-1L"') && sent.includes('"LEC"'));
+  assert(!/SYNTHETIC|private-user-id|faculties/.test(sent), 'offerings carry no faculty data');
+
   p = await page([[row], null]);
   assert.strictEqual((await p.refresh(1262)).ok, false);
   assert.strictEqual(p.store.amisInstructors, undefined);
@@ -80,6 +85,25 @@ async function page(pages, tokenChange = false) {
   assert.strictEqual(writes, firstRenderWrites, 'unchanged instructor text must not trigger another DOM mutation');
   changed({ amisInstructors: { newValue: { fetchedAt: Date.now(), names } } }); animation();
   assert.strictEqual(writes, firstRenderWrites + 1);
+
+  const posts = [];
+  let roomChanged, roomAnimation;
+  const standalone = vm.createContext({
+    document: { createElement: element, documentElement: { dataset: {} }, querySelectorAll: () => [], querySelector: () => ({}) },
+    window: { postMessage: (message, origin) => posts.push([message, origin]) }, location: { origin: 'https://room-tba.uplb.tools' },
+    requestAnimationFrame: callback => { roomAnimation = callback; }, setInterval() {},
+    MutationObserver: class { observe() {} },
+    chrome: { storage: { local: { get: async () => ({}) }, onChanged: { addListener: callback => { roomChanged = callback; } } } },
+  });
+  vm.runInContext(source('amis-data'), standalone);
+  vm.runInContext(source('room-tba'), standalone);
+  await Promise.resolve();
+  roomChanged({ amisInstructors: { newValue: { term: '1262', fetchedAt: Date.now(), names: {}, classes: [{ section: 'A' }] } } });
+  roomAnimation(); roomAnimation();
+  assert.strictEqual(posts.length, 1, 'live classes go to the standalone planner once per fetch');
+  assert.strictEqual(posts[0][0].type, 'ROOM_TBA_LIVE_CLASSES');
+  assert.strictEqual(posts[0][0].term, 1262);
+  assert.strictEqual(posts[0][1], 'https://room-tba.uplb.tools');
 
   let backupBlob;
   const buttons = {};
@@ -228,6 +252,10 @@ async function page(pages, tokenChange = false) {
     data: { type: 'GRADESIM_OPEN_ROOM_TBA', term: 1262, codes: ['CMSC 130'], program: 'BSCS' },
   });
   assert.strictEqual(ui.tabRoomTba.getAttribute('aria-selected'), 'true');
+  const livePost = rtbaFrame.posted.findIndex(entry => entry.data.type === 'ROOM_TBA_LIVE_CLASSES');
+  assert(livePost >= 0 && Array.isArray(rtbaFrame.posted[livePost].data.classes), 'ready Room TBA gets the live AMIS classes');
+  assert(!/faculties|formatted_name/.test(JSON.stringify(rtbaFrame.posted[livePost].data)));
+  rtbaFrame.posted.splice(livePost, 1);
   assert.strictEqual(rtbaFrame.posted.length, 1);
   assert.strictEqual(rtbaFrame.posted[0].origin, 'https://room-tba.uplb.tools');
   assert.strictEqual(rtbaFrame.posted[0].data.type, 'ROOM_TBA_IMPORT_PLAN');
