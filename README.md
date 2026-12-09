@@ -1,6 +1,6 @@
 # Elbi GradeSim
 
-Elbi GradeSim is a browser extension for UPLB students. It reads your grades from AMIS, works out your GWA, shows what you need for Latin honors, and plans the courses you still have to take.
+Elbi GradeSim reads your AMIS grades to calculate your UPLB GWA. It shows your Latin honors standing and links to a course planner for mapping your path to graduation.
 
 Not affiliated with UP. Unofficial estimate. INC/DRP may not reflect correctly. Always verify with the OUR.
 
