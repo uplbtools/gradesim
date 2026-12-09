@@ -792,6 +792,12 @@ select {
   margin-bottom: 10px;
 }
 
+#honorsNeed .btn-text {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+}
+
 /* First run: only the program picker until one is chosen (#82). */
 body.needs-program .gwa-section,
 body.needs-program .content-column {
