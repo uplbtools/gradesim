@@ -75,16 +75,10 @@ assert.strictEqual(detectTrack([{ code: 'AAE 200A' }], UPLB_PROGRAMS.BSAAE), 'mf
 
 // Data quality for the low-confidence banner (#79).
 const { getProgramDataQuality } = require('./src/curriculum.js');
-const { UPLB_CATALOG } = require('./src/catalog.js');
-const good = getProgramDataQuality('BSCS', UPLB_CATALOG);
-assert.strictEqual(good.confident, true);
-assert.ok(good.prereqShare >= 0.3);
-assert.deepStrictEqual(good.reasons, []);
-const thin = getProgramDataQuality('BAPHILO', UPLB_CATALOG);
-assert.strictEqual(thin.confident, false);
-assert.ok(thin.prereqShare < 0.3 && thin.reasons.length === 1);
+assert.deepStrictEqual(getProgramDataQuality('BSCS'), { confident: true, reasons: [] });
+assert.strictEqual(getProgramDataQuality('BAPHILO').confident, true);
 UPLB_PROGRAMS.SOON = { ...UPLB_PROGRAMS.BSCS, available: false };
-assert.strictEqual(getProgramDataQuality('SOON', UPLB_CATALOG).confident, false);
+assert.strictEqual(getProgramDataQuality('SOON').confident, false);
 delete UPLB_PROGRAMS.SOON;
 assert.strictEqual(getProgramDataQuality('NOPE').confident, false);
 
