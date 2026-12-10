@@ -72,6 +72,11 @@ vm.runInContext('redrawTin = () => {};', popup);
     assert.equal(canvas.width, 1080);
     assert.equal(canvas.height, 1920);
   }
+  element('wrappedCard').value = 'lunch';
+  drawn.length = 0;
+  await popup.drawTinFrame(canvas, { frame: 'sem', title: 'Test', value: '2.0000', subtitle: '1st sem AY 2026-2027', units: 18 });
+  assert.ok(drawn.find(args => args[0] === photo), 'the lunch tray includes the chosen photo');
+  element('wrappedCard').value = 'tin';
   element('wrappedPhoto').checked = false;
   drawn.length = 0;
   await popup.drawTinFrame(canvas, { frame: 'open', value: '20%', subtitle: '', title: '', extra: '' });
