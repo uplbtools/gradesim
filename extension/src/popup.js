@@ -907,7 +907,40 @@ function renderWhatIf() {
     message = `${name} is in reach with ${how}.`;
   }
 
-  el.replaceChildren(hero, notice({ tone, icon: ic, body: message, action }));
+  el.replaceChildren(hero, notice({ tone, icon: ic, body: message, action }), tryGradesFold(g, left));
+}
+
+const triedGrades = {};
+let tryOpen = false;
+function tryGradesFold(g, left) {
+  const rows = left.left.filter(c => !isNonGwaCourseCode(c.code) && Number(c.units) > 0);
+  if (!rows.length) return null;
+  const result = h('p', { class: 'tried' });
+  const show = () => {
+    let sum = g.gwa * g.totalUnits;
+    let units = g.totalUnits;
+    let n = 0;
+    rows.forEach(c => {
+      const v = parseFloat(triedGrades[c.code]);
+      if (!v) return;
+      sum += v * Number(c.units);
+      units += Number(c.units);
+      n++;
+    });
+    if (!n) { result.replaceChildren(h('span', { class: 'hint' }, 'Pick a grade for any course and see your GWA.')); return; }
+    const honor = LATIN_HONORS.find(([, cut]) => sum / units <= cut + 1e-9);
+    result.replaceChildren('Your GWA would be ', h('strong', {}, (sum / units).toFixed(4)), honor ? `, ${honor[0].toLowerCase()}.` : ', no Latin honor.', ' ',
+      h('span', { class: 'hint' }, `${n} of ${rows.length} courses have a grade.`));
+  };
+  show();
+  const grades = ['1.00', '1.25', '1.50', '1.75', '2.00', '2.25', '2.50', '2.75', '3.00', '5.00'];
+  return h('details', { class: 'try-grades', open: tryOpen, ontoggle: e => { tryOpen = e.currentTarget.open; } },
+    h('summary', {}, icon('chevron'), "Try grades on what's left"),
+    result,
+    h('ul', { class: 'try-list' }, rows.map(c => h('li', {},
+      h('label', { for: `try-${c.code}` }, h('strong', {}, c.code), ' ', h('span', { class: 'hint' }, unitsText(Number(c.units)))),
+      h('select', { id: `try-${c.code}`, onchange: e => { triedGrades[c.code] = e.currentTarget.value; show(); } },
+        option('', 'No grade'), grades.map(v => { const o = option(v, v); o.selected = triedGrades[c.code] === v; return o; }))))));
 }
 
 /* ---------- Wrapped ---------- */

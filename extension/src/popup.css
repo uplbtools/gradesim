@@ -1082,7 +1082,8 @@ input[type="checkbox"] {
 }
 
 /* Track and substitutions, folded away by default. */
-.whatif-more > summary {
+.whatif-more > summary,
+.try-grades > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1094,11 +1095,13 @@ input[type="checkbox"] {
   list-style: none;
 }
 
-.whatif-more > summary::-webkit-details-marker {
+.whatif-more > summary::-webkit-details-marker,
+.try-grades > summary::-webkit-details-marker {
   display: none;
 }
 
-.whatif-more[open] > summary .icon {
+.whatif-more[open] > summary .icon,
+.try-grades[open] > summary .icon {
   transform: rotate(180deg);
 }
 
@@ -1106,6 +1109,38 @@ input[type="checkbox"] {
 .substitutions-container {
   padding: 12px 14px 14px;
   border-top: 1px solid var(--border);
+}
+
+.try-grades {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.try-grades > summary {
+  padding: 0;
+}
+
+.tried {
+  margin: 0 0 10px;
+}
+
+.try-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.try-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.try-list select {
+  width: 8.5em;
 }
 
 /* Specialization courses, one list per pool */
