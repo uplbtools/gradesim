@@ -955,7 +955,7 @@ function initializeWrapped() {
   $('wrappedExport').addEventListener('click', exportWrappedToPNG);
   $('wrappedName').addEventListener('input', redrawTin);
   $('wrappedShow').addEventListener('change', e => (gwaShows[wrappedPanels[wrappedCurrentPanel].frame] = e.target.value));
-  ['wrappedShow', 'wrappedPhoto'].forEach(id => $(id).addEventListener('change', redrawTin));
+  ['wrappedShow', 'wrappedCard', 'wrappedPhoto'].forEach(id => $(id).addEventListener('change', redrawTin));
   $('wrappedPhotoFile').addEventListener('change', loadWrappedPhoto);
   $('wrappedPhotoRemove').addEventListener('click', () => {
     wrappedPhotoImage = undefined;
@@ -1178,7 +1178,7 @@ function wrappedId() {
     ? new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   return {
     name: $('wrappedName').value.trim(), year, course: $('programSelect').value, show: $('wrappedShow').value || 'none',
-    amis, photo: $('wrappedPhoto').checked, photoImage: wrappedPhotoImage,
+    amis, photo: $('wrappedPhoto').checked, photoImage: wrappedPhotoImage, lunch: $('wrappedCard').value === 'lunch',
   };
 }
 
@@ -1202,7 +1202,9 @@ const CREDIT = 'Design by Reann Vargas';
 // Reann Vargas's pages. Each tin, tray and note is tilted, so text is drawn turned with it.
 async function drawTinFrame(canvas, p) {
   const font = '"Figtree", system-ui, sans-serif';
-  const src = `frames/${FRAMES[p.frame]}.jpg`;
+  const id = wrappedId();
+  const lunch = p.frame === 'sem' && id.lunch;
+  const src = `frames/${lunch ? 'lunch' : FRAMES[p.frame]}.jpg`;
   const img = tinImages[src] ||= Object.assign(new Image(), { src });
   await Promise.all([img.decode(), document.fonts.load(`800 88px ${font}`)]);
   canvas.width = 1080;
@@ -1251,7 +1253,6 @@ async function drawTinFrame(canvas, p) {
     }
     ctx.fill();
   });
-  const id = wrappedId();
   const photo = id.photoImage || (tinImages['frames/photo.jpg'] ||= Object.assign(new Image(), { src: 'frames/photo.jpg' }));
   if (!id.photoImage && id.photo && p.frame !== 'id' && p.frame !== 'sem') await photo.decode();
   const drawPhoto = (w, h) => {
@@ -1264,10 +1265,12 @@ async function drawTinFrame(canvas, p) {
   if (id.photoImage && p.frame === 'sem') {
     ctx.save();
     ctx.beginPath();
-    [[164, 633], [181, 631], [204, 620], [235, 615], [267, 610], [287, 605], [311, 607], [336, 600], [342, 616], [405, 799], [403, 819], [415, 846], [414, 864], [423, 881], [243, 910], [232, 888], [217, 851], [214, 832], [185, 747], [179, 685]].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    if (lunch) ctx.arc(203, 1057, 80, 0, Math.PI * 2);
+    else [[164, 633], [181, 631], [204, 620], [235, 615], [267, 610], [287, 605], [311, 607], [336, 600], [342, 616], [405, 799], [403, 819], [415, 846], [414, 864], [423, 881], [243, 910], [232, 888], [217, 851], [214, 832], [185, 747], [179, 685]].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
     ctx.closePath();
     ctx.clip();
-    at(294, 754, -0.29, () => drawPhoto(204, 314));
+    if (lunch) at(203, 1057, 0, () => drawPhoto(170, 170));
+    else at(294, 754, -0.29, () => drawPhoto(204, 314));
     ctx.restore();
   }
   const polaroid = (x, y, w, turn) => at(x, y, turn, () => {
@@ -1324,10 +1327,29 @@ async function drawTinFrame(canvas, p) {
   // Reann's SEM STATS page. The strips and boxes are tilted, so each value turns with its line.
   if (p.frame === 'sem') {
     const [term, ay] = p.subtitle.split(' AY ');
+    const when = ay ? `${term} ${ay}` : term;
     ctx.textAlign = 'left';
-    [[id.name, 548, 612, 245], [ay ? `${term} ${ay}` : term, 552, 713, 265], [id.course, 608, 793, 205]]
-      .forEach(([t, x, y, max]) => at(x, y, -0.13, () => text(t, 700, 38, INK, 0, max)));
+    (lunch
+      ? [[id.name, 492, 947, 155], [when.replace(' Semester', ' sem'), 510, 1011, 148], [id.course, 513, 1076, 150]]
+      : [[id.name, 548, 612, 245], [when, 552, 713, 265], [id.course, 608, 793, 205]])
+      .forEach(([t, x, y, max]) => at(x, y, lunch ? -0.1 : -0.13, () => text(t, 700, lunch ? 28 : 38, lunch ? '#ffffff' : INK, 0, max)));
     ctx.textAlign = 'center';
+    if (lunch) {
+      at(837, 1042, 0.05, () => text(String(p.units), 800, 40, '#e3283b', 0, 90));
+      at(755, 1427, 0, () => text(p.title, 800, 30, /Scholar$/.test(p.title) ? RED : INK, 0, 190));
+      at(286, 1400, 0, () => {
+        if (!g) return star(0, -24, 34, 0);
+        text(g, 800, 56, '#6b3d12', 5, 175, 4);
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = '#6b3d12';
+        ctx.strokeText(g, 4, 5, 175);
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeText(g, 0, 0, 175);
+        text(g, 800, 56, '#b6671b', 0, 175);
+      });
+      return canvas;
+    }
     at(411, 1273, -0.203, () => text(String(p.units), 800, 40, INK, 0, 220));
     at(514, 1399, -0.203, () => text(p.title, 800, 36, /Scholar$/.test(p.title) ? RED : INK, 0, 245));
     at(829, 1316, -0.199, () => {
