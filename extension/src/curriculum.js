@@ -188,6 +188,53 @@ function applySpecialization(rows, program, specKey) {
   }).concat((spec.courses || []).filter(c => !c.slot).map(toRow));
 }
 
+function activeProgramCourses(program, specKey) {
+  return applySpecialization(program?.majorCourses || [], program, specKey);
+}
+
+function specializationLabel(program) {
+  return program?.specializationLabel || 'Specialization';
+}
+
+function detectSpecialization(program, rows) {
+  const specs = program?.specializations;
+  if (!specs) return null;
+  const base = new Set((program.majorCourses || []).map(c => normalizeCourseCode(c.code)));
+  const counts = new Map();
+  const byKey = [];
+  for (const [key, spec] of Object.entries(specs)) {
+    const codes = new Set([
+      ...(spec.pools || []).flatMap(p => p.courses),
+      ...(spec.courses || []).map(c => c.code),
+      ...(spec.majorCourses || []).map(c => c.code).filter(c => !base.has(normalizeCourseCode(c)))
+    ].map(normalizeCourseCode));
+    for (const c of codes) counts.set(c, (counts.get(c) || 0) + 1);
+    byKey.push([key, codes]);
+  }
+  const taken = new Set(
+    (rows || [])
+      .filter(r => r && r.code && r.result !== 'failed' && r.result !== 'dropped')
+      .map(r => normalizeCourseCode(r.code))
+  );
+  let bestKey = null;
+  let bestScore = 0;
+  let tied = false;
+  for (const [key, codes] of byKey) {
+    let score = 0;
+    for (const c of codes) {
+      if (counts.get(c) === 1 && taken.has(c)) score++;
+    }
+    if (score > bestScore) {
+      bestKey = key;
+      bestScore = score;
+      tied = false;
+    } else if (score > 0 && score === bestScore) {
+      tied = true;
+    }
+  }
+  return bestScore > 0 && !tied ? bestKey : null;
+}
+
 function getPlannerCourses(program, track, specKey) {
   return [
     ...applySpecialization(trackCourses(program, track), program, specKey),
@@ -1853,6 +1900,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Major courses start in 2nd year.",
     "tracks": null,
     "defaultTrack": null,
     "majorCourses": [
@@ -2403,6 +2452,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Major orientation is usually in March of 2nd year; major courses start in 3rd year.",
     "majorCourses": [
       {
         "code": "CHEM 18",
@@ -3856,6 +3907,97 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Major courses start in 2nd year 2nd sem.",
+    "specializations": {
+      "speech": {
+        "name": "Speech Communication",
+        "source": "UPLB catalog, College of Arts and Sciences, page 45 and page 75",
+        "pools": [
+          {
+            "name": "Major",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 5",
+              "MAJ 9",
+              "MAJ 10"
+            ],
+            "courses": [
+              "SPCM 151",
+              "SPCM 152",
+              "SPCM 153",
+              "SPCM 154",
+              "SPCM 155",
+              "SPCM 156",
+              "SPCM 157",
+              "SPCM 158",
+              "SPCM 159"
+            ]
+          }
+        ]
+      },
+      "writing": {
+        "name": "Writing",
+        "source": "UPLB catalog, College of Arts and Sciences, page 45 and page 70",
+        "pools": [
+          {
+            "name": "Major",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 5",
+              "MAJ 9",
+              "MAJ 10"
+            ],
+            "courses": [
+              "ENG 151",
+              "ENG 152",
+              "ENG 153",
+              "ENG 154",
+              "ENG 155",
+              "ENG 156",
+              "ENG 157",
+              "ENG 158",
+              "FIL 150",
+              "FIL 155"
+            ]
+          }
+        ]
+      },
+      "theatre": {
+        "name": "Theatre Arts",
+        "source": "UPLB catalog, College of Arts and Sciences, page 45 and page 75",
+        "note": "On the DHUM sheet, Theatre majors take COMA 105 in 3rd year 1st sem and two Major courses in 4th year 1st sem.",
+        "pools": [
+          {
+            "name": "Major",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 5",
+              "MAJ 9",
+              "MAJ 10"
+            ],
+            "courses": [
+              "THEA 151",
+              "THEA 152",
+              "THEA 153",
+              "THEA 154",
+              "THEA 155",
+              "THEA 156",
+              "THEA 157"
+            ]
+          }
+        ]
+      }
+    },
     "majorCourses": [
       {
         "code": "ARTS 1",
@@ -5375,6 +5517,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Major courses start in 3rd year 1st sem.",
     "specializations": {
       "agronomy": {
         "name": "Agronomy",
@@ -5718,6 +5862,131 @@ const UPLB_PROGRAMS = {
             "year": 4,
             "sem": "1",
             "slot": "MAJ 10"
+          }
+        ]
+      },
+      "entomology": {
+        "name": "Entomology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 32 and page 50",
+        "pools": [
+          {
+            "name": "Major and specialized course",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 6",
+              "MAJ 7",
+              "MAJ 8",
+              "MAJ 11",
+              "MAJ 12",
+              "MAJ 13"
+            ],
+            "courses": [
+              "ENT 101",
+              "ENT 110",
+              "ENT 120",
+              "ENT 125",
+              "ENT 137",
+              "ENT 140",
+              "ENT 146",
+              "ENT 151",
+              "ENT 170",
+              "ENT 172",
+              "ENT 174",
+              "ENT 176",
+              "ENT 178",
+              "ENT 195"
+            ]
+          },
+          {
+            "name": "Seminar",
+            "slots": [
+              "MAJ 10"
+            ],
+            "courses": [
+              "ENT 199"
+            ]
+          }
+        ]
+      },
+      "plant_pathology": {
+        "name": "Plant Pathology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 51",
+        "pools": [
+          {
+            "name": "Major and specialized course",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 6",
+              "MAJ 7",
+              "MAJ 8",
+              "MAJ 11",
+              "MAJ 12",
+              "MAJ 13"
+            ],
+            "courses": [
+              "PPTH 101",
+              "PPTH 102",
+              "PPTH 103",
+              "PPTH 104",
+              "PPTH 106",
+              "PPTH 111",
+              "PPTH 112",
+              "PPTH 114",
+              "PPTH 115",
+              "PPTH 121",
+              "PPTH 131",
+              "PPTH 141"
+            ]
+          },
+          {
+            "name": "Seminar",
+            "slots": [
+              "MAJ 10"
+            ],
+            "courses": [
+              "PPTH 199"
+            ]
+          }
+        ]
+      },
+      "weed_science": {
+        "name": "Weed Science",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 52",
+        "note": "The specialized courses are picked with the major adviser.",
+        "pools": [
+          {
+            "name": "Major course",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 6",
+              "MAJ 7",
+              "MAJ 8"
+            ],
+            "courses": [
+              "WSC 101",
+              "WSC 111",
+              "WSC 121",
+              "WSC 141",
+              "WSC 142",
+              "WSC 145"
+            ]
+          },
+          {
+            "name": "Seminar",
+            "slots": [
+              "MAJ 10"
+            ],
+            "courses": [
+              "WSC 199"
+            ]
           }
         ]
       }
@@ -6169,6 +6438,52 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Specialization courses start in 3rd year 2nd sem; ABT 101 is needed before applying.",
+    "specializations": {
+      "crop": {
+        "name": "Crop Biotechnology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 35",
+        "note": "Your 4 specialization courses are picked with your ICropS adviser."
+      },
+      "animal": {
+        "name": "Animal Biotechnology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 41",
+        "note": "Your other 3 specialization courses are picked with your IAS adviser.",
+        "pools": [
+          {
+            "name": "Major course",
+            "slots": [
+              "MAJ 1"
+            ],
+            "courses": [
+              "ABT 120"
+            ]
+          }
+        ]
+      },
+      "food": {
+        "name": "Food Biotechnology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 35",
+        "note": "Your 4 specialization courses are picked with your IFST adviser."
+      },
+      "crop_protection": {
+        "name": "Crop Protection Biotechnology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 52",
+        "note": "Your other 3 specialization courses are picked with your IWEP adviser.",
+        "pools": [
+          {
+            "name": "Major course",
+            "slots": [
+              "MAJ 1"
+            ],
+            "courses": [
+              "ABT 140"
+            ]
+          }
+        ]
+      }
+    },
     "majorCourses": [
       {
         "code": "ABT 11",
@@ -7641,6 +7956,106 @@ const UPLB_PROGRAMS = {
     "available": true,
     "totalUnitsRequired": 161,
     "geCoursesRequired": 9,
+    "specializationLabel": "Specialization",
+    "specializationWhen": "Specialization courses start in 3rd year 2nd sem.",
+    "specializations": {
+      "afbe": {
+        "name": "Agricultural, Food and Bioprocess Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 101 and page 114",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "AFBE 155",
+              "AFBE 156",
+              "AFBE 165",
+              "AFBE 166",
+              "AFBE 176",
+              "AFBE 186",
+              "AFBE 196"
+            ]
+          }
+        ]
+      },
+      "ampe": {
+        "name": "Agribiosystems Machinery and Power Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 101 and page 115",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "AMPE 113",
+              "AMPE 123",
+              "AMPE 133",
+              "AMPE 134",
+              "AMPE 153",
+              "AMPE 173",
+              "AMPE 183"
+            ]
+          }
+        ]
+      },
+      "absee": {
+        "name": "Agrometeorology, Bio-structures, and Environment Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 101 and page 116",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "ABSE 141",
+              "ABSE 142",
+              "ABSE 152",
+              "ABSE 162",
+              "ABSE 172",
+              "ABSE 181",
+              "ABSE 182"
+            ]
+          }
+        ]
+      },
+      "lwre": {
+        "name": "Land and Water Resources Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 101 and page 117",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "LWRE 167",
+              "LWRE 177",
+              "LWRE 178",
+              "LWRE 179",
+              "LWRE 187",
+              "LWRE 188"
+            ]
+          }
+        ]
+      },
+      "fpe": {
+        "name": "Forest Products Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 101",
+        "note": "Offered with CFNR's Department of Forest Products and Paper Science. Your 3 specialization courses are picked with your adviser."
+      }
+    },
     "tracks": null,
     "defaultTrack": null,
     "majorCourses": [
@@ -8183,6 +8598,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Curricula diverge starting 1st year 1st sem.",
     "majorCourses": [
       {
         "code": "CHE 10",
@@ -10091,6 +10508,71 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Specialization",
+    "specializationWhen": "Specialization courses are taken in 4th year; students usually pick by 3rd year.",
+    "specializations": {
+      "power": {
+        "name": "Power Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 103 and page 123",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "EE 161",
+              "EE 162",
+              "EE 163",
+              "EE 177"
+            ]
+          }
+        ]
+      },
+      "electronics": {
+        "name": "Electronics Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 103 and page 123",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "EE 177",
+              "EE 186",
+              "EE 187",
+              "EE 188"
+            ]
+          }
+        ]
+      },
+      "computer": {
+        "name": "Computer Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 103 and page 123",
+        "note": "EE 176 is 4 units.",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "EE 175",
+              "EE 176",
+              "EE 187",
+              "EE 188"
+            ]
+          }
+        ]
+      }
+    },
     "majorCourses": [
       {
         "code": "MATH 27",
@@ -12050,6 +12532,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Specialization",
+    "specializationWhen": "Specialization courses start in 3rd year 2nd sem.",
     "specializations": {
       "development": {
         "name": "Development Economics",
@@ -12563,6 +13047,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Specialization",
+    "specializationWhen": "Track courses start in 3rd year 2nd sem.",
     "specializations": {
       "pefm": {
         "name": "Production Economics and Farm Management",
@@ -13179,6 +13665,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Track",
+    "specializationWhen": "Track courses start in 3rd year 1st sem.",
     "specializations": {
       "management": {
         "name": "Agribusiness Management",
@@ -14373,6 +14861,25 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Stream",
+    "specializationWhen": "Specialization courses start in 3rd year 1st sem (12 units).",
+    "specializations": {
+      "environmental": {
+        "name": "Environmental Forestry",
+        "source": "UPLB catalog, College of Forestry and Natural Resources, page 125 and page 128",
+        "note": "Pick 12 units (4 specialization courses) in this stream with your CFNR adviser."
+      },
+      "production": {
+        "name": "Production and Industrial Forestry",
+        "source": "UPLB catalog, College of Forestry and Natural Resources, page 125 and page 128",
+        "note": "Pick 12 units (4 specialization courses) in this stream with your CFNR adviser."
+      },
+      "social": {
+        "name": "Social Forestry and Agroforestry",
+        "source": "UPLB catalog, College of Forestry and Natural Resources, page 125 and page 128",
+        "note": "Pick 12 units (4 specialization courses) in this stream with your CFNR adviser."
+      }
+    },
     "majorCourses": [
       {
         "code": "FOR 1",
@@ -15041,10 +15548,13 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Major courses start in 3rd year 1st sem.",
     "specializations": {
       "hsp": {
         "name": "Human Settlements Planning",
         "source": "DCERP undergraduate page, https://dcerp.che.uplb.edu.ph/?p=2646",
+        "note": "Graduates can take the Environmental Planner (EnP) licensure exam.",
         "pools": [
           {
             "name": "Major",
@@ -15065,6 +15575,67 @@ const UPLB_PROGRAMS = {
               "CERP 165",
               "CERP 166",
               "CERP 170"
+            ]
+          }
+        ]
+      },
+      "hfd": {
+        "name": "Human and Family Development",
+        "source": "UPLB catalog, College of Human Ecology, page 135 and page 138",
+        "note": "Pick 7 HFDS courses with your adviser. Thesis is HFDS 200.",
+        "pools": [
+          {
+            "name": "Major",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 5",
+              "MAJ 6",
+              "MAJ 7"
+            ],
+            "courses": [
+              "HFDS 105",
+              "HFDS 115",
+              "HFDS 124",
+              "HFDS 130",
+              "HFDS 135",
+              "HFDS 140",
+              "HFDS 145",
+              "HFDS 150",
+              "HFDS 155",
+              "HFDS 160",
+              "HFDS 165",
+              "HFDS 170",
+              "HFDS 175",
+              "HFDS 180"
+            ]
+          }
+        ]
+      },
+      "soctech": {
+        "name": "Social Technology",
+        "source": "UPLB catalog, College of Human Ecology, page 135 and page 140",
+        "note": "Your 7th Major slot is picked with your adviser (such as HUME 190 or HUME 191). Thesis is SDS 200.",
+        "pools": [
+          {
+            "name": "Major",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 5",
+              "MAJ 6"
+            ],
+            "courses": [
+              "SDS 152",
+              "SDS 153",
+              "SDS 162",
+              "SDS 163",
+              "SDS 168",
+              "SDS 174"
             ]
           }
         ]
@@ -17224,6 +17795,9 @@ if (typeof module !== 'undefined' && module.exports) {
     isGECourse,
     genericRequirementCourses,
     applySpecialization,
+    activeProgramCourses,
+    specializationLabel,
+    detectSpecialization,
     getPlannerCourses,
     getCompletedRequirementSlotCodes,
     countCompletedGE,

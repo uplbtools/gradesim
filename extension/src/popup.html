@@ -47,6 +47,10 @@
           <section class="card program-selector">
             <label for="programSelect" id="programLabel">Your program</label>
             <select id="programSelect"></select>
+            <div id="majorTopRow" class="major-top" hidden>
+              <label for="majorTopSelect" id="majorTopLabel">Specialization</label>
+              <select id="majorTopSelect"></select>
+            </div>
           </section>
         </div>
 
@@ -61,6 +65,7 @@
           <section id="gradesTab" class="tab-content">
               <section class="gwa-section" aria-labelledby="gwaHeading">
                 <h2 id="gwaHeading">GWA <span id="currentGWA" class="gwa-value">--.--</span></h2>
+                <div id="latestSemGwa" class="latest-sem-gwa"></div>
                 <div id="honorStatus" class="honor-status"></div>
                 <p id="honorsNeed"></p>
                 <p class="disclaimer">This is an unofficial estimate. Check it with the OUR.</p>
@@ -72,7 +77,26 @@
               <button class="view-btn active" type="button" data-view="semester" aria-pressed="true">By sem</button>
               <button class="view-btn" type="button" data-view="year" aria-pressed="false">By year</button>
             </div>
-            <button id="pickExclusions" class="btn-text pick-exclusions" type="button" aria-pressed="false">Leave courses out of the GWA</button>
+            <div class="grades-actions">
+              <button id="pickExclusions" class="btn-text pick-exclusions" type="button" aria-pressed="false">Leave courses out of the GWA</button>
+              <button id="shareGwaBtn" class="btn-text share-gwa-btn" type="button" aria-expanded="false" hidden>Share GWA card</button>
+            </div>
+            <div id="simpleCardPanel" class="card simple-card-panel" hidden>
+              <div class="simple-card-head">
+                <strong>Shareable GWA card</strong>
+                <button id="simpleCardClose" class="btn-text" type="button">Close</button>
+              </div>
+              <canvas id="simpleCardCanvas" class="simple-card-canvas" role="img" aria-label="GWA story card preview"></canvas>
+              <label for="simpleCardScope">What to show</label>
+              <select id="simpleCardScope"></select>
+              <label for="simpleCardShow">GWA on the card</label>
+              <select id="simpleCardShow"></select>
+              <label for="simpleCardPhotoFile">Your story background</label>
+              <input id="simpleCardPhotoFile" type="file" accept="image/*">
+              <button id="simpleCardPhotoRemove" class="btn btn-secondary" type="button" hidden>Remove photo</button>
+              <p id="simpleCardPhotoError" role="alert"></p>
+              <button id="simpleCardSave" class="btn btn-primary btn-sm" type="button"><span data-icon="download"></span>Save story card</button>
+            </div>
             <div class="grades-list" id="gradesList"></div>
           </section>
 
@@ -115,9 +139,9 @@
               </div>
 
               <div class="track-selector" id="specSelector" hidden>
-                <h3>Your specialization</h3>
+                <h3 id="specHeading">Your specialization</h3>
                 <div class="sub-field">
-                  <label for="specSelect">Field of specialization</label>
+                  <label for="specSelect" id="specLabel">Field of specialization</label>
                   <select id="specSelect"></select>
                 </div>
                 <div id="specCourses" class="spec-courses"></div>
@@ -165,18 +189,18 @@
               <div id="wrappedId" class="wrapped-id" hidden>
                 <label class="wrapped-sem" for="wrappedSem">Sem</label>
                 <select class="wrapped-sem" id="wrappedSem"></select>
-                <label class="wrapped-sem" for="wrappedCard">Card</label>
-                <select class="wrapped-sem" id="wrappedCard"><option value="tin">Tin</option><option value="lunch">Lunch tray</option></select>
+                <label class="wrapped-style" for="wrappedCard">Card</label>
+                <select class="wrapped-style" id="wrappedCard"></select>
                 <label class="wrapped-name" for="wrappedName">Your name on the card</label>
                 <input class="wrapped-name" id="wrappedName" type="text" maxlength="40" autocomplete="name">
                 <label class="wrapped-gwa" for="wrappedShow">GWA on the card</label>
                 <select class="wrapped-gwa" id="wrappedShow"></select>
                 <label class="wrapped-check wrapped-photo"><input id="wrappedPhoto" type="checkbox" checked>Show my photo spot</label>
-                <label for="wrappedPhotoFile">Your photo</label>
-                <input id="wrappedPhotoFile" type="file" accept="image/*">
+                <label class="wrapped-photo-file" for="wrappedPhotoFile">Your photo</label>
+                <input class="wrapped-photo-file" id="wrappedPhotoFile" type="file" accept="image/*">
                 <button id="wrappedPhotoRemove" class="btn btn-secondary" type="button" hidden>Remove photo</button>
                 <p id="wrappedPhotoError" role="alert"></p>
-                <p id="wrappedPhotoHint" class="hint" role="status">Your photo stays here until you close GradeSim. It’s included when you save the card.</p>
+                <p id="wrappedPhotoHint" class="hint wrapped-photo-file" role="status">Your photo stays here until you close GradeSim. It’s included when you save the card.</p>
               </div>
               <p id="wrappedAmisHint" class="hint" hidden>Open AMIS so GradeSim reads your grades there, and your cards get the From AMIS mark.</p>
             </div>
@@ -210,7 +234,7 @@
         <span class="help-icon"><span data-icon="award"></span></span>
         <div class="help-text">
           <strong>Scholar status</strong>
-          <p>A sem shows University Scholar at a GWA of 1.45 or better and College Scholar at 1.75 or better, when you carried at least 15 units with no 4.00, 5.00 or INC.</p>
+          <p>A sem shows University Scholar at 1.45 or better, College Scholar at 1.75 or better, and Honor Roll at 2.00 or better, when you carried at least 15 units with no 4.00, 5.00 or INC.</p>
         </div>
       </div>
       <div class="help-item">

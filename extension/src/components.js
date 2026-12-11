@@ -134,6 +134,7 @@ function honorBadge(kind) {
     cum: ['Cum laude track', 'brand'],
     university: ['University Scholar', 'strong'],
     college: ['College Scholar', 'brand'],
+    honor: ['Honor Roll', 'neutral'],
   };
   return map[kind] ? badge(map[kind][0], { tone: map[kind][1], icon: 'award' }) : null;
 }
