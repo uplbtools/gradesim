@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.9 (unreleased)
+## 2.2.9 (2026-12-11)
 
 - BS Agriculture, BS Human Ecology, BA Communication Arts, BS Agricultural Biotechnology, BS Agricultural and Biosystems Engineering, BS Electrical Engineering and BS Forestry now list all their majors, streams and specializations, with a Major picker under the program selector and auto-detection from your AMIS grades.
 - BS Chemical Engineering has its three majors. Pick General, Sugar Technology or Pulp and Paper Technology under Major, and the checklist and honors count follow that major's curriculum.
