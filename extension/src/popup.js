@@ -1868,6 +1868,7 @@ function initializeSimpleCard() {
     $('simpleCardPanel').hidden = true;
     $('shareGwaBtn').setAttribute('aria-expanded', 'false');
   });
+  $('simpleCardName').addEventListener('input', renderSimpleCardPanel);
   $('simpleCardScope').addEventListener('change', renderSimpleCardPanel);
   $('simpleCardShow').addEventListener('change', renderSimpleCardPanel);
   $('simpleCardPhotoFile').addEventListener('change', async e => {
@@ -1995,7 +1996,7 @@ function renderSimpleCardPanel() {
 }
 
 function drawHomeGwaCard(canvas, data) {
-  return drawTinFrame(canvas, { frame: data.mode === 'sem' ? 'sem' : 'id', title: data.standing, value: data.gwa, subtitle: data.termLabel, units: data.units }, { name: '', year: '', course: data.program || '', show: data.show, amis: data.amis, photoImage: data.backgroundImage });
+  return drawTinFrame(canvas, { frame: data.mode === 'sem' ? 'sem' : 'id', title: data.standing, value: data.gwa, subtitle: data.termLabel, units: data.units }, { name: $('simpleCardName').value.trim(), year: '', course: data.program || '', show: data.show, amis: data.amis, photoImage: data.backgroundImage });
 }
 
 /* ---------- Grade refresh, backup and clear data (platform) ---------- */
