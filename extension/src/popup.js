@@ -137,7 +137,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.body.classList.remove('needs-program');
     $('programLabel').textContent = 'Your program';
     programSelect.querySelector('option[value=""]')?.remove();
-    if (window.gradesData) displayRemaining();
+    if (window.gradesData) {
+      displayRemaining();
+      const unitsRow = $('gwaStats').querySelector('.stat-row');
+      if (unitsRow) unitsRow.replaceWith(unitsPassedStat(window.gradesData.passedUnits));
+    }
   });
 
   // View toggle handling (semester or year)
@@ -453,6 +457,22 @@ async function loadGradesData() {
   if (syncError) showSyncError(syncError);
 }
 
+function unitsPassedStat(passedUnits) {
+  const program = $('programSelect').value ? getCurrentCurriculum() : null;
+  const programUnits = Number(program?.totalUnitsRequired) || 0;
+  const row = stat('Units passed', programUnits ? `${passedUnits}/${programUnits}` : passedUnits, { variant: 'row' });
+  if (programUnits) {
+    row.classList.add('stat-units');
+    row.append(h('progress', {
+      class: 'units-progress',
+      max: programUnits,
+      value: Math.min(passedUnits, programUnits),
+      'aria-label': `Units passed toward ${program.name}`
+    }, `${passedUnits} of ${programUnits}`));
+  }
+  return row;
+}
+
 function displayGradesData(courses) {
   const { gwa, totalUnits, passedUnits, totalCourses, gradesBySemester, completedCourses, excludedUnits, excludedCount, holds } = calculateGWA(courses, excludedCourses);
 
@@ -464,7 +484,7 @@ function displayGradesData(courses) {
     .find(sem => sem.gwa > 0);
   $('latestSemGwa').replaceChildren(latestSem && stat('Latest sem GWA', latestSem.gwa.toFixed(4), { note: latestSem.label }));
   $('gwaStats').replaceChildren(...flat([
-    stat('Units passed', passedUnits, { variant: 'row' }),
+    unitsPassedStat(passedUnits),
     excludedCount > 0 && stat('Left out', `${plural(excludedCount, 'course')}, ${unitsText(excludedUnits)}`, { variant: 'row' }),
     syncStatus(fetchedAt, refreshGrades)]));
 
@@ -472,6 +492,7 @@ function displayGradesData(courses) {
   window.gradesData = {
     gwa,
     totalUnits,
+    passedUnits,
     totalCourses,
     completedCourses,
     courses

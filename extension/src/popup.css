@@ -299,6 +299,40 @@ fieldset {
   border-bottom: 1px solid var(--border);
 }
 
+.stat-row.stat-units {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.stat-units .units-progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 0.6rem;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--brand-tint);
+}
+
+.stat-units .units-progress::-webkit-progress-bar {
+  border-radius: inherit;
+  background: var(--brand-tint);
+}
+
+.stat-units .units-progress::-webkit-progress-value {
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+.stat-units .units-progress::-moz-progress-bar {
+  border-radius: inherit;
+  background: var(--brand);
+}
+
 .stat-row:last-child {
   border-bottom: 0;
 }
