@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.8 (unreleased)
+## 2.2.8 (2026-12-11)
 
 - Buttons, tabs and selects are 44 px tall on touch screens.
 - PHYS 72, BIO 130A, MATH 133 and SFI 30 need their prerequisites again, so a failed course can delay the plan as it should.
