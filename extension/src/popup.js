@@ -162,6 +162,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   loadGradesData();
+  initializeSimpleCard();
   $('refreshBtn').addEventListener('click', refreshGrades);
   wireBackup();
   wireClearData();
@@ -241,50 +242,92 @@ function selectProgram(code) {
   updateSpecializationUI();
 }
 
-// The specialization picked for the current program, or null.
-function currentSpecialization() {
+function detectedSpecialization(rows) {
   const program = getCurrentCurriculum();
-  const key = (window.selectedSpecializations || {})[program.code];
-  return program.specializations && program.specializations[key] ? key : null;
+  return detectSpecialization(program, rows || (window.gradesData ? amisCourses(window.gradesData) : []));
+}
+
+// The specialization picked for the current program, or auto-detected from grades.
+function currentSpecialization(rows) {
+  const program = getCurrentCurriculum();
+  if (!program.specializations) return null;
+  const saved = window.selectedSpecializations || {};
+  if (Object.prototype.hasOwnProperty.call(saved, program.code)) {
+    const key = saved[program.code];
+    return key && program.specializations[key] ? key : null;
+  }
+  return detectedSpecialization(rows);
+}
+
+function isAutoSpecialization(rows) {
+  const program = getCurrentCurriculum();
+  const saved = window.selectedSpecializations || {};
+  return !Object.prototype.hasOwnProperty.call(saved, program.code) && !!detectedSpecialization(rows);
+}
+
+function setSpecialization(value) {
+  const program = getCurrentCurriculum();
+  const next = { ...(window.selectedSpecializations || {}) };
+  if (value) next[program.code] = value;
+  else if (detectedSpecialization()) next[program.code] = '';
+  else delete next[program.code];
+  window.selectedSpecializations = next;
+  chrome.storage.local.set({ selectedSpecializations: window.selectedSpecializations });
+  const chosen = currentSpecialization();
+  $('majorTopSelect').value = chosen || '';
+  $('specSelect').value = chosen || '';
+  if (window.gradesData) displayRemaining();
+  else renderSpecializationCourses();
 }
 
 // Specialization picker for programs whose catalog lists fields or tracks.
 function updateSpecializationUI() {
   const program = getCurrentCurriculum();
   const specs = program.specializations;
+  const label = specializationLabel(program);
+  const word = label.toLowerCase();
+  $('majorTopRow').hidden = !specs;
   $('specSelector').hidden = !specs;
-  $('whatifMoreLabel').textContent = specs ? 'Track, specialization and substitutions' : 'Track and substitutions';
+  $('whatifMoreLabel').textContent = specs ? `Track, ${word} and substitutions` : 'Track and substitutions';
   if (!specs) return;
+  $('majorTopLabel').textContent = label;
+  $('specHeading').textContent = `Your ${word}`;
+  $('specLabel').textContent = label;
   const chosen = currentSpecialization();
-  const select = $('specSelect');
-  select.replaceChildren(option('', 'Not chosen yet'),
-    ...Object.entries(specs).map(([key, spec]) => option(key, spec.name)));
-  select.value = chosen || '';
-  select.onchange = () => {
-    // Remember the pick per program; the planner reads it too.
-    window.selectedSpecializations = { ...(window.selectedSpecializations || {}), [program.code]: select.value };
-    if (!select.value) delete window.selectedSpecializations[program.code];
-    chrome.storage.local.set({ selectedSpecializations: window.selectedSpecializations });
-    if (window.gradesData) displayRemaining();
-    else renderSpecializationCourses();
+  const fillSelect = (el) => {
+    el.replaceChildren(option('', 'Not chosen yet'),
+      ...Object.entries(specs).map(([key, spec]) => option(key, spec.name)));
+    el.value = chosen || '';
+    el.onchange = () => setSpecialization(el.value);
   };
+  fillSelect($('majorTopSelect'));
+  fillSelect($('specSelect'));
   renderSpecializationCourses();
 }
 
 // The chosen specialization's courses by pool, with the ones already passed.
 function renderSpecializationCourses(passed = new Set()) {
   const program = getCurrentCurriculum();
-  const spec = program.specializations && program.specializations[currentSpecialization()];
+  const chosen = currentSpecialization();
+  const spec = program.specializations && program.specializations[chosen];
+  const auto = isAutoSpecialization();
   if (!spec) {
-    $('specCourses').replaceChildren(...flat([program.specializations &&
-      h('p', { class: 'hint' }, 'Pick yours to see its courses. They fill the matching slots in your checklist.')]));
+    $('specCourses').replaceChildren(...flat([
+      program.specializationWhen && h('p', { class: 'hint' }, program.specializationWhen),
+      program.specializations &&
+        h('p', { class: 'hint' }, 'Pick yours to see its courses. They fill the matching slots in your checklist.')
+    ]));
     return;
   }
+  const word = specializationLabel(program).toLowerCase();
   // Courses a specialization adds outright (BS MST) show as one take-all list.
-  const rows = new Map((spec.courses || []).map(c => [c.code, c]));
+  const base = new Set(program.majorCourses.map(c => c.code));
+  const rows = new Map([...(spec.courses || []), ...(spec.majorCourses || []).filter(c => !base.has(c.code))].map(c => [c.code, c]));
   const pools = [...(spec.pools || []),
-    ...(rows.size ? [{ name: 'Courses for this specialization', slots: [...rows.keys()], courses: [...rows.keys()] }] : [])];
+    ...(rows.size ? [{ name: `Courses for this ${word}`, slots: [...rows.keys()], courses: [...rows.keys()] }] : [])];
   $('specCourses').replaceChildren(...flat([
+    auto && h('p', { class: 'hint' }, 'Detected from your grades.'),
+    program.specializationWhen && h('p', { class: 'hint' }, program.specializationWhen),
     pools.map(pool => [
       h('h4', {}, pool.name),
       h('p', { class: 'hint' }, pool.courses.length > pool.slots.length
@@ -415,6 +458,11 @@ function displayGradesData(courses) {
 
   // The main GWA keeps four decimals; every other figure uses two.
   $('currentGWA').textContent = gwa.toFixed(4);
+  const latestSem = Object.entries(gradesBySemester)
+    .map(([label, list]) => ({ label, gwa: calculateGroupGWA(list).gwa, abs: Math.max(...list.map(c => amisTermToAbs(c.termId) ?? -1)) }))
+    .sort((a, b) => b.abs - a.abs)
+    .find(sem => sem.gwa > 0);
+  $('latestSemGwa').replaceChildren(latestSem && stat('Latest sem GWA', latestSem.gwa.toFixed(4), { note: latestSem.label }));
   $('gwaStats').replaceChildren(...flat([
     stat('Units passed', passedUnits, { variant: 'row' }),
     excludedCount > 0 && stat('Left out', `${plural(excludedCount, 'course')}, ${unitsText(excludedUnits)}`, { variant: 'row' }),
@@ -431,6 +479,7 @@ function displayGradesData(courses) {
 
   displayHonorStatus(gwa, totalUnits);
   displayGradesList(gradesBySemester, courses, holds);
+  updateSimpleCardUI(gradesBySemester, holds);
   displayRemaining();
   displayWrapped(courses);
 }
@@ -616,6 +665,7 @@ function displayGradesList(gradesBySemester, allCourses, holds = new Set()) {
     if (groupGWA.gwa > 0 && groupGWA.totalUnits >= 15 && !groupGWA.hasFailOrInc) {
       if (groupGWA.gwa <= 1.45) scholar = 'university';
       else if (groupGWA.gwa <= 1.75) scholar = 'college';
+      else if (groupGWA.gwa <= 2.0) scholar = 'honor';
     }
 
     return h('details', {
@@ -731,8 +781,14 @@ function displayRemaining() {
     trackInfoEl.replaceChildren();
   }
 
-  const passedRows = amisCourses(rawGrades).filter(r => r.result === 'passed');
-  const courses = plannerCourseList(curriculum, currentTrack, UPLB_CATALOG, currentSpecialization());
+  const allRows = amisCourses(rawGrades);
+  const passedRows = allRows.filter(r => r.result === 'passed');
+  const chosenSpec = currentSpecialization(allRows);
+  if (curriculum.specializations) {
+    $('majorTopSelect').value = chosenSpec || '';
+    $('specSelect').value = chosenSpec || '';
+  }
+  const courses = plannerCourseList(curriculum, currentTrack, UPLB_CATALOG, chosenSpec);
   renderSpecializationCourses(new Set(passedRows.map(r => r.code)));
   const left = remainingRequirements(courses, passedRows, { substitutions, overrides: customCourseStatus });
   window.requirementsLeft = left;
@@ -740,7 +796,7 @@ function displayRemaining() {
 
   // Substitution pickers, sorted by code
   const requiredCodesSet = new Set((curriculum.requiredCodes || []).map(c => c.toUpperCase().trim()));
-  const sortedRequired = [...(curriculum.majorCourses || [])].sort((a, b) => a.code.localeCompare(b.code));
+  const sortedRequired = [...activeProgramCourses(curriculum, chosenSpec)].sort((a, b) => a.code.localeCompare(b.code));
   $('subRequired').replaceChildren(option('', 'Choose a required course'),
     ...sortedRequired.map(course => option(course.code.toUpperCase().trim(), `${course.code}, ${unitsText(course.units)}`)));
 
@@ -955,7 +1011,12 @@ function initializeWrapped() {
   $('wrappedExport').addEventListener('click', exportWrappedToPNG);
   $('wrappedName').addEventListener('input', redrawTin);
   $('wrappedShow').addEventListener('change', e => (gwaShows[wrappedPanels[wrappedCurrentPanel].frame] = e.target.value));
-  ['wrappedShow', 'wrappedCard', 'wrappedPhoto'].forEach(id => $(id).addEventListener('change', redrawTin));
+  $('wrappedCard').addEventListener('change', e => {
+    const frame = wrappedPanels[wrappedCurrentPanel]?.frame;
+    if (frame === 'sem' || frame === 'id') cardStyles[frame] = e.target.value;
+    updateWrappedDisplay();
+  });
+  ['wrappedShow', 'wrappedPhoto'].forEach(id => $(id).addEventListener('change', redrawTin));
   $('wrappedPhotoFile').addEventListener('change', loadWrappedPhoto);
   $('wrappedPhotoRemove').addEventListener('click', () => {
     wrappedPhotoImage = undefined;
@@ -1005,7 +1066,7 @@ function generateWrappedData(courses) {
   const distribution = {};
   const retakes = {};
   const sems = new Map();
-  let fails = 0, weighted = 0, units = 0, passedUnits = 0, best = null, worst = null;
+  let fails = 0, weighted = 0, units = 0, coursesCount = 0, passedUnits = 0, best = null, worst = null;
 
   courses.forEach(course => {
     const code = (course.courseCode || '').trim();
@@ -1029,6 +1090,7 @@ function generateWrappedData(courses) {
     if (g < 5 && (!worst || g > worst.grade)) worst = { code, grade: g };
     weighted += g * u;
     units += u;
+    coursesCount++;
     if (g <= 3) passedUnits += u;
   });
 
@@ -1045,6 +1107,7 @@ function generateWrappedData(courses) {
   });
   return {
     gwa: units ? weighted / units : 0,
+    totalUnits: units, totalCourses: coursesCount,
     passedUnits, distinct, numericKinds: Object.keys(distribution).length, fails, best, worst, mostRetaken,
     semList, comeback,
     bestSem: semList.reduce((a, s) => (!a || s.gwa < a.gwa ? s : a), null),
@@ -1065,6 +1128,21 @@ function generateWrappedPanels(data, courses, pick) {
   ];
 }
 
+function simpleStanding(mode, gwa, opts = {}) {
+  if (mode === 'sem') {
+    if (opts.scholar === 'University Scholar') return { label: 'University Scholar', filled: 5, highlighted: true };
+    if (opts.scholar === 'College Scholar') return { label: 'College Scholar', filled: 4, highlighted: true };
+    if (opts.scholar === 'Honor Roll') return { label: 'Honor Roll', filled: 3, highlighted: true };
+    return gwa <= 3.0 ? { label: 'Good standing', filled: 2, highlighted: false } : { label: 'Keep going', filled: 1, highlighted: false };
+  }
+  if ((opts.units ?? 1) > 0 && gwa > 0) {
+    if (gwa <= 1.20) return { label: 'Summa cum laude track', filled: 5, highlighted: true };
+    if (gwa <= 1.45) return { label: 'Magna cum laude track', filled: 4, highlighted: true };
+    if (gwa <= 1.75) return { label: 'Cum laude track', filled: 3, highlighted: true };
+  }
+  return gwa <= 3.0 ? { label: 'Good standing', filled: 2, highlighted: false } : { label: 'Keep going', filled: 1, highlighted: false };
+}
+
 function generateThisSemPanel(data, courses, pick = data.semList.length - 1) {
   if (!data.semList.length) return null;
   const n = Math.min(pick, data.semList.length - 1) + 1;
@@ -1074,7 +1152,15 @@ function generateThisSemPanel(data, courses, pick = data.semList.length - 1) {
   const group = calculateGroupGWA(taken);
   const held = inSem.some(c => NON_GWA_PREFIX.test((c.courseCode || '').trim()) && ((c.grade || '').toString().toUpperCase().trim() === 'INC' || parseFloat(c.grade) > 3));
   const scholar = !held && !group.hasFailOrInc && group.totalUnits >= 15
-    ? (group.gwa <= 1.45 ? 'University Scholar' : group.gwa <= 1.75 ? 'College Scholar' : null) : null;
+    ? (group.gwa <= 1.45 ? 'University Scholar' : group.gwa <= 1.75 ? 'College Scholar' : group.gwa <= 2.0 ? 'Honor Roll' : null) : null;
+  const stand = simpleStanding('sem', sem.gwa, { scholar, units: group.totalUnits });
+  const semCourses = taken.filter(c => {
+    if (excludedCourses.has(courseIdOf(c))) return false;
+    const gs = (c.grade || '').toString().toUpperCase().trim();
+    if (NON_NUMERIC_GRADES.includes(gs)) return false;
+    const g = parseFloat(c.grade);
+    return !isNaN(g) && g >= 1 && g <= 5 && (c.units || 0) > 0;
+  }).length;
   const g = sem.gwa;
   const title = scholar || (g <= 1.75 ? 'Uno-heavy sem'
     : g <= 2.0 ? 'Solid sem'
@@ -1082,12 +1168,15 @@ function generateThisSemPanel(data, courses, pick = data.semList.length - 1) {
     : g <= 3.0 ? 'Survived the sem'
     : 'Bawi next sem');
   return {
-    emoji: '🍓', title, value: g.toFixed(4), subtitle: sem.name, message: '', units: group.totalUnits, frame: 'sem',
+    emoji: '🍓', title, value: g.toFixed(4), subtitle: sem.name, message: '',
+    units: group.totalUnits, courses: semCourses,
+    standing: stand.label, filled: stand.filled, highlighted: stand.highlighted, frame: 'sem',
   };
 }
 
 function generateGWAPanel(data) {
   const gwa = data.gwa;
+  const stand = gwa > 0 ? simpleStanding('overall', gwa, { units: data.totalUnits }) : null;
   const tiers = [
     [0, '📚', 'No grades yet', "Freshie ka ba? Or di pa nag-uupload ng grades si registrar. Either way, good luck this sem."],
     [1.20, '🏆', 'Summa material', "Grabe naman 'to. Penge tips naman. Seryoso, pano mo nagagawa 'yan habang may social life?"],
@@ -1099,7 +1188,12 @@ function generateGWAPanel(data) {
     [Infinity, '🌱', 'Comeback arc', "Mababa man ngayon, pwede pa 'yan i-improve. Marami nang naka-recover from this. Kaya mo 'yan."],
   ];
   const [, emoji, title, message] = gwa === 0 ? tiers[0] : tiers.slice(1).find(t => gwa <= t[0]);
-  return { emoji, title, value: gwa > 0 ? gwa.toFixed(4) : '--', subtitle: 'My Elbi GWA', message, frame: gwa > 0 && 'id' };
+  return {
+    emoji, title, value: gwa > 0 ? gwa.toFixed(4) : '--', subtitle: 'My Elbi GWA', message,
+    units: data.totalUnits, courses: data.totalCourses,
+    standing: stand?.label, filled: stand?.filled, highlighted: stand?.highlighted,
+    frame: gwa > 0 && 'id',
+  };
 }
 
 function generateSemesterPanel(data) {
@@ -1176,14 +1270,16 @@ function wrappedId() {
   // The From AMIS mark: grades read from AMIS here, with no removal result and nothing left out.
   const amis = fetchedAt && !Object.keys(removals).length && !excludedCourses.size
     ? new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const style = $('wrappedCard').value || 'tin';
   return {
     name: $('wrappedName').value.trim(), year, course: $('programSelect').value, show: $('wrappedShow').value || 'none',
-    amis, photo: $('wrappedPhoto').checked, photoImage: wrappedPhotoImage, lunch: $('wrappedCard').value === 'lunch',
+    amis, photo: $('wrappedPhoto').checked, photoImage: wrappedPhotoImage, lunch: style === 'lunch', simple: style === 'simple',
   };
 }
 
 const GWA_SHOWS = ['none', 'xx', 'bx', 'xc', 'bc', 'full'];
 const gwaShows = { id: 'none', sem: 'full' };
+const cardStyles = { id: 'tin', sem: 'tin' };
 
 // A GWA written the way students post it, like 1.xx or 1.8x. Two decimals are cut, not rounded.
 function shownGwa(value = '', show = 'none') {
@@ -1199,10 +1295,195 @@ const FRAMES = { sem: 'tin-stats', id: 'tin-id', tin: 'tin', note: 'tin', tray: 
 const INK = '#1c1917', SOFT = '#4a3f3c', RED = '#7b1113', URL = 'gradesim.uplb.tools';
 const CREDIT = 'Design by Reann Vargas';
 
+async function drawSimpleGwaCard(canvas, data) {
+  const font = '"Figtree", system-ui, sans-serif';
+  const W = 1080, H = 1920, cx = W / 2;
+  const MAROON = '#7b1113', INK_C = '#1c1917', MUTED = '#78716c', FAINT = '#a8a29e', BORDER = '#e6ddd4';
+  try {
+    await Promise.all([document.fonts.load(`800 96px ${font}`), document.fonts.load(`600 36px ${font}`)]);
+  } catch { /* system fonts are fine */ }
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  if (data.backgroundImage) {
+    const scale = Math.max(W / data.backgroundImage.naturalWidth, H / data.backgroundImage.naturalHeight);
+    const sw = W / scale, sh = H / scale;
+    ctx.drawImage(data.backgroundImage, (data.backgroundImage.naturalWidth - sw) / 2, (data.backgroundImage.naturalHeight - sh) / 2, sw, sh, 0, 0, W, H);
+    ctx.fillStyle = 'rgba(247, 243, 238, 0.72)';
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    ctx.fillStyle = '#f7f3ee';
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.fillStyle = 'rgba(123, 17, 19, 0.035)';
+  ctx.beginPath();
+  ctx.arc(W - 80, 180, 440, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(100, H - 180, 380, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = `700 36px ${font}`;
+  const word = 'Elbi GradeSim';
+  const startX = cx - (36 + 16 + ctx.measureText(word).width) / 2;
+  ctx.fillStyle = '#2a8f55';
+  ctx.beginPath();
+  ctx.moveTo(startX + 18, 178);
+  ctx.lineTo(startX, 206);
+  ctx.lineTo(startX + 18, 246);
+  ctx.lineTo(startX + 36, 206);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = INK_C;
+  ctx.textAlign = 'left';
+  ctx.fillText(word, startX + 52, 224);
+
+  const cardX = 96, cardY = 330, cardW = W - cardX * 2, cardH = 1230;
+  ctx.save();
+  ctx.shadowColor = 'rgba(28, 25, 23, 0.07)';
+  ctx.shadowBlur = 48;
+  ctx.shadowOffsetY = 18;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 48);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 48);
+  ctx.clip();
+  ctx.fillStyle = MAROON;
+  ctx.fillRect(cardX, cardY, cardW, 14);
+  ctx.restore();
+
+  ctx.strokeStyle = BORDER;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 48);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  const headerLine = data.program ? `${data.termLabel}  ·  ${data.program}` : data.termLabel;
+  ctx.font = `600 34px ${font}`;
+  ctx.fillStyle = MUTED;
+  ctx.fillText(headerLine, cx, 492, cardW - 120);
+
+  const gwaShown = shownGwa(data.gwa, data.show || 'full') || '••••';
+  ctx.font = `800 220px ${font}`;
+  ctx.fillStyle = MAROON;
+  ctx.fillText(gwaShown, cx, 775, cardW - 120);
+
+  ctx.font = `700 24px ${font}`;
+  ctx.fillStyle = FAINT;
+  ctx.fillText(data.mode === 'sem' ? 'SEMESTER GWA' : 'GENERAL WEIGHTED AVERAGE', cx, 855);
+
+  ctx.font = `700 34px ${font}`;
+  const pillW = Math.min(cardW - 120, ctx.measureText(data.standing).width + 88);
+  const pillH = 68, pillY = 928;
+  ctx.fillStyle = data.highlighted ? 'rgba(123, 17, 19, 0.08)' : '#f4f0eb';
+  ctx.beginPath();
+  ctx.roundRect(cx - pillW / 2, pillY, pillW, pillH, 34);
+  ctx.fill();
+  ctx.strokeStyle = data.highlighted ? 'rgba(123, 17, 19, 0.22)' : '#e5ddd5';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = data.highlighted ? MAROON : '#44403c';
+  ctx.fillText(data.standing, cx, pillY + 45, pillW - 44);
+
+  const barW = 640, segGap = 14, segW = (barW - segGap * 4) / 5;
+  const barX = cx - barW / 2, barY = 1072;
+  const filled = Math.max(1, Math.min(5, data.filled || 1));
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = i < filled ? MAROON : '#ebe4dc';
+    ctx.beginPath();
+    ctx.roundRect(barX + i * (segW + segGap), barY, segW, 14, 7);
+    ctx.fill();
+  }
+  ctx.font = `600 22px ${font}`;
+  ctx.fillStyle = FAINT;
+  ctx.textAlign = 'left';
+  ctx.fillText('3.00', barX, barY + 52);
+  ctx.textAlign = 'right';
+  ctx.fillText('1.00', barX + barW, barY + 52);
+
+  ctx.strokeStyle = '#efe9e2';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cardX + 84, 1210);
+  ctx.lineTo(cardX + cardW - 84, 1210);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(cx, 1280);
+  ctx.lineTo(cx, 1405);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  [[cx - 195, String(data.units), 'UNITS'], [cx + 195, String(data.courses), 'COURSES']].forEach(([x, val, label]) => {
+    ctx.font = `800 66px ${font}`;
+    ctx.fillStyle = INK_C;
+    ctx.fillText(val, x, 1348, 280);
+    ctx.font = `600 24px ${font}`;
+    ctx.fillStyle = MUTED;
+    ctx.fillText(label, x, 1396);
+  });
+
+  if (data.amis) {
+    ctx.font = `600 26px ${font}`;
+    const label = `From AMIS · ${data.amis}`;
+    const bw = Math.min(cardW - 120, ctx.measureText(label).width + 82);
+    const bx = cx - bw / 2, by = 1460;
+    ctx.fillStyle = '#ecf7f0';
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, 48, 24);
+    ctx.fill();
+    ctx.fillStyle = '#1b7a43';
+    ctx.beginPath();
+    ctx.arc(bx + 28, by + 24, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx + 22.5, by + 24.5);
+    ctx.lineTo(bx + 26.5, by + 28.5);
+    ctx.lineTo(bx + 34, by + 19.5);
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#1b7a43';
+    ctx.fillText(label, bx + 50, by + 33, bw - 68);
+  }
+
+  ctx.textAlign = 'center';
+  ctx.font = `600 30px ${font}`;
+  ctx.fillStyle = MUTED;
+  ctx.fillText(URL, cx, 1715);
+  return canvas;
+}
+
 // Reann Vargas's pages. Each tin, tray and note is tilted, so text is drawn turned with it.
 async function drawTinFrame(canvas, p) {
   const font = '"Figtree", system-ui, sans-serif';
   const id = wrappedId();
+  if (id.simple && (p.frame === 'sem' || p.frame === 'id')) {
+    return drawSimpleGwaCard(canvas, {
+      mode: p.frame === 'sem' ? 'sem' : 'overall',
+      gwa: p.value,
+      show: id.show || 'full',
+      termLabel: p.frame === 'sem' ? (p.subtitle || '') : 'Overall GWA',
+      standing: p.standing || p.title,
+      filled: p.filled || 2,
+      highlighted: !!p.highlighted,
+      units: p.units ?? 0,
+      courses: p.courses ?? 0,
+      program: id.course || undefined,
+      amis: id.amis || undefined,
+    });
+  }
   const lunch = p.frame === 'sem' && id.lunch;
   const src = `frames/${lunch ? 'lunch' : FRAMES[p.frame]}.jpg`;
   const img = tinImages[src] ||= Object.assign(new Image(), { src });
@@ -1336,7 +1617,7 @@ async function drawTinFrame(canvas, p) {
     ctx.textAlign = 'center';
     if (lunch) {
       at(837, 1042, 0.05, () => text(String(p.units), 800, 40, '#e3283b', 0, 90));
-      at(755, 1427, 0, () => text(p.title, 800, 30, /Scholar$/.test(p.title) ? RED : INK, 0, 190));
+      at(755, 1427, 0, () => text(p.title, 800, 30, p.title === 'Honor Roll' || /Scholar$/.test(p.title) ? RED : INK, 0, 190));
       at(286, 1400, 0, () => {
         if (!g) return star(0, -24, 34, 0);
         text(g, 800, 56, '#6b3d12', 5, 175, 4);
@@ -1351,7 +1632,7 @@ async function drawTinFrame(canvas, p) {
       return canvas;
     }
     at(411, 1273, -0.203, () => text(String(p.units), 800, 40, INK, 0, 220));
-    at(514, 1399, -0.203, () => text(p.title, 800, 36, /Scholar$/.test(p.title) ? RED : INK, 0, 245));
+    at(514, 1399, -0.203, () => text(p.title, 800, 36, p.title === 'Honor Roll' || /Scholar$/.test(p.title) ? RED : INK, 0, 245));
     at(829, 1316, -0.199, () => {
       if (!g) return star(0, -18, 28, 0);
       text(g, 800, 52, RED, 0, 175);
@@ -1486,7 +1767,7 @@ function tinCanvas(p) {
   const id = wrappedId();
   const shown = tier && id.show !== 'none' && `GWA ${shownGwa(p.value, id.show)}`;
   const highlights = p.highlights || [];
-  const label = [p.title, shown, id.amis && `from AMIS on ${id.amis}`, !tier && [p.value, p.subtitle].filter(Boolean).join(' '), p.frame === 'sem' ? `${p.units} units` : p.extra, ...highlights.map(x => `${bareLabel(x.label)} ${x.name}, ${x.detail}`), 'drawn on a picnic blanket'].filter(Boolean).join(', ');
+  const label = [p.title, shown, id.amis && `from AMIS on ${id.amis}`, !tier && [p.value, p.subtitle].filter(Boolean).join(' '), p.frame === 'sem' ? `${p.units} units` : p.extra, ...highlights.map(x => `${bareLabel(x.label)} ${x.name}, ${x.detail}`), id.simple ? 'simple GWA story card' : 'drawn on a picnic blanket'].filter(Boolean).join(', ');
   const canvas = h('canvas', { class: 'panel-frame', role: 'img', 'aria-label': label });
   drawTinFrame(canvas, p);
   return canvas;
@@ -1521,14 +1802,25 @@ function displayWrapped(courses) {
 function updateWrappedDisplay() {
   if (!wrappedPanels.length) return;
   const p = wrappedPanels[wrappedCurrentPanel];
+  const isTier = p.frame === 'id' || p.frame === 'sem';
+  if (isTier) {
+    const opts = p.frame === 'sem'
+      ? [['tin', 'Tin'], ['lunch', 'Lunch tray'], ['simple', 'Simple']]
+      : [['tin', 'Tin'], ['simple', 'Simple']];
+    $('wrappedCard').replaceChildren(...opts.map(([v, label]) => h('option', { value: v }, label)));
+    $('wrappedCard').value = cardStyles[p.frame] || 'tin';
+  }
+  const isSimple = isTier && cardStyles[p.frame] === 'simple';
   $('wrappedShow').replaceChildren(...GWA_SHOWS.map(k => h('option', { value: k }, k === 'none' ? 'Tier only' : shownGwa(p.value, k))));
   $('wrappedShow').value = gwaShows[p.frame] || 'none';
   $('wrappedPanel').replaceChildren(...flat(wrappedPanel(p)));
   $('wrappedId').hidden = !p.frame;
-  $('wrappedId').querySelectorAll('.wrapped-gwa').forEach(el => (el.hidden = p.frame !== 'id' && p.frame !== 'sem'));
-  $('wrappedId').querySelectorAll('.wrapped-photo').forEach(el => (el.hidden = p.frame === 'id' || p.frame === 'sem'));
-  $('wrappedPhotoRemove').hidden = !wrappedPhotoImage;
-  $('wrappedId').querySelectorAll('.wrapped-name').forEach(el => (el.hidden = p.frame !== 'id' && p.frame !== 'sem'));
+  $('wrappedId').querySelectorAll('.wrapped-gwa').forEach(el => (el.hidden = !isTier));
+  $('wrappedId').querySelectorAll('.wrapped-style').forEach(el => (el.hidden = !isTier));
+  $('wrappedId').querySelectorAll('.wrapped-photo').forEach(el => (el.hidden = isTier));
+  $('wrappedId').querySelectorAll('.wrapped-photo-file').forEach(el => (el.hidden = !p.frame || isSimple));
+  $('wrappedPhotoRemove').hidden = !wrappedPhotoImage || isSimple;
+  $('wrappedId').querySelectorAll('.wrapped-name').forEach(el => (el.hidden = !isTier || isSimple));
   $('wrappedId').querySelectorAll('.wrapped-sem').forEach(el => (el.hidden = p.frame !== 'sem'));
   $('wrappedAmisHint').hidden = !p.frame || !!wrappedId().amis;
   $('wrappedExport').hidden = !p.frame;
@@ -1548,8 +1840,155 @@ function navigateWrapped(direction) {
 async function exportWrappedToPNG() {
   const p = wrappedPanels[wrappedCurrentPanel];
   if (!p?.frame) return;
+  const isSimple = (p.frame === 'id' || p.frame === 'sem') && cardStyles[p.frame] === 'simple';
   const canvas = await drawTinFrame(document.createElement('canvas'), p);
-  h('a', { download: `gradesim-wrapped-${wrappedCurrentPanel + 1}.jpg`, href: canvas.toDataURL('image/jpeg', 0.92) }).click();
+  h('a', {
+    download: `gradesim-wrapped-${wrappedCurrentPanel + 1}.${isSimple ? 'png' : 'jpg'}`,
+    href: canvas.toDataURL(isSimple ? 'image/png' : 'image/jpeg', 0.92),
+  }).click();
+}
+
+/* ---------- Simple GWA story card (Grades tab) ---------- */
+
+let simpleCardTerms = [];
+let simpleCardPhotoImage;
+
+function initializeSimpleCard() {
+  $('simpleCardShow').replaceChildren(...['full', 'bc', 'bx', 'xc', 'xx'].map(k => h('option', { value: k }, k)));
+  $('simpleCardShow').value = 'full';
+  $('shareGwaBtn').addEventListener('click', () => {
+    const panel = $('simpleCardPanel');
+    const open = !panel.hidden;
+    panel.hidden = open;
+    $('shareGwaBtn').setAttribute('aria-expanded', String(!open));
+    if (!open) renderSimpleCardPanel();
+  });
+  $('simpleCardClose').addEventListener('click', () => {
+    $('simpleCardPanel').hidden = true;
+    $('shareGwaBtn').setAttribute('aria-expanded', 'false');
+  });
+  $('simpleCardScope').addEventListener('change', renderSimpleCardPanel);
+  $('simpleCardShow').addEventListener('change', renderSimpleCardPanel);
+  $('simpleCardPhotoFile').addEventListener('change', async e => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    const error = $('simpleCardPhotoError');
+    error.textContent = '';
+    if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
+      error.textContent = 'Choose an image under 10 MB.';
+      input.value = '';
+      return;
+    }
+    const url = globalThis.URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      simpleCardPhotoImage = image;
+      $('simpleCardPhotoRemove').hidden = false;
+      renderSimpleCardPanel();
+    } catch {
+      error.textContent = "This image couldn't be opened. Try a JPG or PNG.";
+    } finally {
+      globalThis.URL.revokeObjectURL(url);
+      input.value = '';
+    }
+  });
+  $('simpleCardPhotoRemove').addEventListener('click', () => {
+    simpleCardPhotoImage = undefined;
+    $('simpleCardPhotoError').textContent = '';
+    $('simpleCardPhotoRemove').hidden = true;
+    renderSimpleCardPanel();
+  });
+  $('programSelect').addEventListener('change', () => {
+    if (!$('simpleCardPanel').hidden) renderSimpleCardPanel();
+  });
+  $('simpleCardSave').addEventListener('click', async () => {
+    const data = currentSimpleCardData();
+    if (!data) return;
+    data.backgroundImage = simpleCardPhotoImage;
+    const canvas = await drawSimpleGwaCard(document.createElement('canvas'), data);
+    const scope = $('simpleCardScope').value || 'overall';
+    const slug = scope.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    h('a', { download: `elbi-gradesim-gwa-${slug}.png`, href: canvas.toDataURL('image/png') }).click();
+  });
+}
+
+function updateSimpleCardUI(gradesBySemester, holds) {
+  const hasGwa = (window.gradesData?.gwa || 0) > 0;
+  $('shareGwaBtn').hidden = !hasGwa;
+  if (!hasGwa) {
+    $('simpleCardPanel').hidden = true;
+    $('shareGwaBtn').setAttribute('aria-expanded', 'false');
+    return;
+  }
+  const prev = $('simpleCardScope').value || 'overall';
+  simpleCardTerms = Object.entries(gradesBySemester).map(([label, list]) => {
+    const g = calculateGroupGWA(list);
+    if (!(g.gwa > 0)) return null;
+    if (list.some(c => holds.has(semKeyOf(c)))) g.hasFailOrInc = true;
+    let scholar = null;
+    if (g.totalUnits >= 15 && !g.hasFailOrInc) {
+      if (g.gwa <= 1.45) scholar = 'University Scholar';
+      else if (g.gwa <= 1.75) scholar = 'College Scholar';
+      else if (g.gwa <= 2.0) scholar = 'Honor Roll';
+    }
+    const coursesCount = list.filter(c => {
+      if (excludedCourses.has(courseIdOf(c)) || NON_GWA_PREFIX.test((c.courseCode || '').trim())) return false;
+      const gs = (c.grade || '').toString().toUpperCase().trim();
+      if (NON_NUMERIC_GRADES.includes(gs)) return false;
+      const num = parseFloat(c.grade);
+      return !isNaN(num) && num >= 1 && num <= 5 && (c.units || 0) > 0;
+    }).length;
+    return { key: label, label, gwa: g.gwa, units: g.totalUnits, courses: coursesCount, scholar, abs: Math.max(...list.map(c => amisTermToAbs(c.termId) ?? 0)) };
+  }).filter(Boolean).sort((a, b) => b.abs - a.abs);
+
+  $('simpleCardScope').replaceChildren(
+    h('option', { value: 'overall' }, 'Overall GWA'),
+    ...simpleCardTerms.map(t => h('option', { value: t.key }, t.label))
+  );
+  $('simpleCardScope').value = simpleCardTerms.some(t => t.key === prev) ? prev : 'overall';
+  if (!$('simpleCardPanel').hidden) renderSimpleCardPanel();
+}
+
+function currentSimpleCardData() {
+  const gwaData = window.gradesData;
+  if (!gwaData || !(gwaData.gwa > 0)) return null;
+  const amis = fetchedAt && !Object.keys(removals).length && !excludedCourses.size
+    ? new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const program = $('programSelect').value || undefined;
+  const show = $('simpleCardShow').value || 'full';
+  const scope = $('simpleCardScope').value || 'overall';
+  const term = simpleCardTerms.find(t => t.key === scope);
+  if (term) {
+    const stand = simpleStanding('sem', term.gwa, { scholar: term.scholar, units: term.units });
+    return {
+      mode: 'sem', gwa: term.gwa.toFixed(4), show, termLabel: term.label,
+      standing: stand.label, filled: stand.filled, highlighted: stand.highlighted,
+      units: term.units, courses: term.courses, program, amis: amis || undefined,
+      backgroundImage: simpleCardPhotoImage,
+    };
+  }
+  const stand = simpleStanding('overall', gwaData.gwa, { units: gwaData.totalUnits });
+  return {
+    mode: 'overall', gwa: gwaData.gwa.toFixed(4), show, termLabel: 'Overall GWA',
+    standing: stand.label, filled: stand.filled, highlighted: stand.highlighted,
+    units: gwaData.totalUnits, courses: gwaData.totalCourses, program, amis: amis || undefined,
+    backgroundImage: simpleCardPhotoImage,
+  };
+}
+
+function renderSimpleCardPanel() {
+  const data = currentSimpleCardData();
+  if (!data) return;
+  const shows = ['full', 'bc', 'bx', 'xc', 'xx'];
+  const curShow = $('simpleCardShow').value || 'full';
+  $('simpleCardShow').replaceChildren(...shows.map(k => h('option', { value: k }, shownGwa(data.gwa, k))));
+  $('simpleCardShow').value = shows.includes(curShow) ? curShow : 'full';
+  const canvas = $('simpleCardCanvas');
+  canvas.setAttribute('aria-label', `${data.termLabel}, GWA ${shownGwa(data.gwa, data.show)}, ${data.standing}`);
+  drawSimpleGwaCard(canvas, data);
 }
 
 /* ---------- Grade refresh, backup and clear data (platform) ---------- */

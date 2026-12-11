@@ -166,9 +166,11 @@ function freeElectiveCourses(program, track) {
 // courses than slots keeps the slots and lists the courses as `options`.
 // `courses` are full checklist rows the specialization adds (BS MST's
 // specialization subjects); a row with `slot` replaces that slot instead.
+// `majorCourses` is a major's whole checklist (BS ChE's Sugar Technology).
 function applySpecialization(rows, program, specKey) {
   const spec = program?.specializations?.[specKey];
   if (!spec) return rows;
+  if (spec.majorCourses) return spec.majorCourses;
   const bySlot = new Map();
   (spec.pools || []).forEach(pool => pool.slots.forEach((slot, i) => bySlot.set(slot, { pool, i })));
   const toRow = ({ slot, ...course }) => ({ prereqs: [], ...course });
@@ -184,6 +186,53 @@ function applySpecialization(rows, program, specKey) {
     }
     return { ...row, title: `${pool.name}, ${spec.name}`, options: pool.courses };
   }).concat((spec.courses || []).filter(c => !c.slot).map(toRow));
+}
+
+function activeProgramCourses(program, specKey) {
+  return applySpecialization(program?.majorCourses || [], program, specKey);
+}
+
+function specializationLabel(program) {
+  return program?.specializationLabel || 'Specialization';
+}
+
+function detectSpecialization(program, rows) {
+  const specs = program?.specializations;
+  if (!specs) return null;
+  const base = new Set((program.majorCourses || []).map(c => normalizeCourseCode(c.code)));
+  const counts = new Map();
+  const byKey = [];
+  for (const [key, spec] of Object.entries(specs)) {
+    const codes = new Set([
+      ...(spec.pools || []).flatMap(p => p.courses),
+      ...(spec.courses || []).map(c => c.code),
+      ...(spec.majorCourses || []).map(c => c.code).filter(c => !base.has(normalizeCourseCode(c)))
+    ].map(normalizeCourseCode));
+    for (const c of codes) counts.set(c, (counts.get(c) || 0) + 1);
+    byKey.push([key, codes]);
+  }
+  const taken = new Set(
+    (rows || [])
+      .filter(r => r && r.code && r.result !== 'failed' && r.result !== 'dropped')
+      .map(r => normalizeCourseCode(r.code))
+  );
+  let bestKey = null;
+  let bestScore = 0;
+  let tied = false;
+  for (const [key, codes] of byKey) {
+    let score = 0;
+    for (const c of codes) {
+      if (counts.get(c) === 1 && taken.has(c)) score++;
+    }
+    if (score > bestScore) {
+      bestKey = key;
+      bestScore = score;
+      tied = false;
+    } else if (score > 0 && score === bestScore) {
+      tied = true;
+    }
+  }
+  return bestScore > 0 && !tied ? bestKey : null;
 }
 
 function getPlannerCourses(program, track, specKey) {
@@ -1851,6 +1900,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Major courses start in 2nd year.",
     "tracks": null,
     "defaultTrack": null,
     "majorCourses": [
@@ -2401,6 +2452,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Major orientation is usually in March of 2nd year; major courses start in 3rd year.",
     "majorCourses": [
       {
         "code": "CHEM 18",
@@ -3854,6 +3907,97 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Major courses start in 2nd year 2nd sem.",
+    "specializations": {
+      "speech": {
+        "name": "Speech Communication",
+        "source": "UPLB catalog, College of Arts and Sciences, page 45 and page 75",
+        "pools": [
+          {
+            "name": "Major",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 5",
+              "MAJ 9",
+              "MAJ 10"
+            ],
+            "courses": [
+              "SPCM 151",
+              "SPCM 152",
+              "SPCM 153",
+              "SPCM 154",
+              "SPCM 155",
+              "SPCM 156",
+              "SPCM 157",
+              "SPCM 158",
+              "SPCM 159"
+            ]
+          }
+        ]
+      },
+      "writing": {
+        "name": "Writing",
+        "source": "UPLB catalog, College of Arts and Sciences, page 45 and page 70",
+        "pools": [
+          {
+            "name": "Major",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 5",
+              "MAJ 9",
+              "MAJ 10"
+            ],
+            "courses": [
+              "ENG 151",
+              "ENG 152",
+              "ENG 153",
+              "ENG 154",
+              "ENG 155",
+              "ENG 156",
+              "ENG 157",
+              "ENG 158",
+              "FIL 150",
+              "FIL 155"
+            ]
+          }
+        ]
+      },
+      "theatre": {
+        "name": "Theatre Arts",
+        "source": "UPLB catalog, College of Arts and Sciences, page 45 and page 75",
+        "note": "On the DHUM sheet, Theatre majors take COMA 105 in 3rd year 1st sem and two Major courses in 4th year 1st sem.",
+        "pools": [
+          {
+            "name": "Major",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 5",
+              "MAJ 9",
+              "MAJ 10"
+            ],
+            "courses": [
+              "THEA 151",
+              "THEA 152",
+              "THEA 153",
+              "THEA 154",
+              "THEA 155",
+              "THEA 156",
+              "THEA 157"
+            ]
+          }
+        ]
+      }
+    },
     "majorCourses": [
       {
         "code": "ARTS 1",
@@ -5373,6 +5517,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Major courses start in 3rd year 1st sem.",
     "specializations": {
       "agronomy": {
         "name": "Agronomy",
@@ -5716,6 +5862,131 @@ const UPLB_PROGRAMS = {
             "year": 4,
             "sem": "1",
             "slot": "MAJ 10"
+          }
+        ]
+      },
+      "entomology": {
+        "name": "Entomology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 32 and page 50",
+        "pools": [
+          {
+            "name": "Major and specialized course",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 6",
+              "MAJ 7",
+              "MAJ 8",
+              "MAJ 11",
+              "MAJ 12",
+              "MAJ 13"
+            ],
+            "courses": [
+              "ENT 101",
+              "ENT 110",
+              "ENT 120",
+              "ENT 125",
+              "ENT 137",
+              "ENT 140",
+              "ENT 146",
+              "ENT 151",
+              "ENT 170",
+              "ENT 172",
+              "ENT 174",
+              "ENT 176",
+              "ENT 178",
+              "ENT 195"
+            ]
+          },
+          {
+            "name": "Seminar",
+            "slots": [
+              "MAJ 10"
+            ],
+            "courses": [
+              "ENT 199"
+            ]
+          }
+        ]
+      },
+      "plant_pathology": {
+        "name": "Plant Pathology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 51",
+        "pools": [
+          {
+            "name": "Major and specialized course",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 6",
+              "MAJ 7",
+              "MAJ 8",
+              "MAJ 11",
+              "MAJ 12",
+              "MAJ 13"
+            ],
+            "courses": [
+              "PPTH 101",
+              "PPTH 102",
+              "PPTH 103",
+              "PPTH 104",
+              "PPTH 106",
+              "PPTH 111",
+              "PPTH 112",
+              "PPTH 114",
+              "PPTH 115",
+              "PPTH 121",
+              "PPTH 131",
+              "PPTH 141"
+            ]
+          },
+          {
+            "name": "Seminar",
+            "slots": [
+              "MAJ 10"
+            ],
+            "courses": [
+              "PPTH 199"
+            ]
+          }
+        ]
+      },
+      "weed_science": {
+        "name": "Weed Science",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 52",
+        "note": "The specialized courses are picked with the major adviser.",
+        "pools": [
+          {
+            "name": "Major course",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 6",
+              "MAJ 7",
+              "MAJ 8"
+            ],
+            "courses": [
+              "WSC 101",
+              "WSC 111",
+              "WSC 121",
+              "WSC 141",
+              "WSC 142",
+              "WSC 145"
+            ]
+          },
+          {
+            "name": "Seminar",
+            "slots": [
+              "MAJ 10"
+            ],
+            "courses": [
+              "WSC 199"
+            ]
           }
         ]
       }
@@ -6167,6 +6438,52 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Specialization courses start in 3rd year 2nd sem; ABT 101 is needed before applying.",
+    "specializations": {
+      "crop": {
+        "name": "Crop Biotechnology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 35",
+        "note": "Your 4 specialization courses are picked with your ICropS adviser."
+      },
+      "animal": {
+        "name": "Animal Biotechnology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 41",
+        "note": "Your other 3 specialization courses are picked with your IAS adviser.",
+        "pools": [
+          {
+            "name": "Major course",
+            "slots": [
+              "MAJ 1"
+            ],
+            "courses": [
+              "ABT 120"
+            ]
+          }
+        ]
+      },
+      "food": {
+        "name": "Food Biotechnology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 35",
+        "note": "Your 4 specialization courses are picked with your IFST adviser."
+      },
+      "crop_protection": {
+        "name": "Crop Protection Biotechnology",
+        "source": "UPLB catalog, College of Agriculture and Food Science, page 33 and page 52",
+        "note": "Your other 3 specialization courses are picked with your IWEP adviser.",
+        "pools": [
+          {
+            "name": "Major course",
+            "slots": [
+              "MAJ 1"
+            ],
+            "courses": [
+              "ABT 140"
+            ]
+          }
+        ]
+      }
+    },
     "majorCourses": [
       {
         "code": "ABT 11",
@@ -7639,6 +7956,106 @@ const UPLB_PROGRAMS = {
     "available": true,
     "totalUnitsRequired": 161,
     "geCoursesRequired": 9,
+    "specializationLabel": "Specialization",
+    "specializationWhen": "Specialization courses start in 3rd year 2nd sem.",
+    "specializations": {
+      "afbe": {
+        "name": "Agricultural, Food and Bioprocess Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 101 and page 114",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "AFBE 155",
+              "AFBE 156",
+              "AFBE 165",
+              "AFBE 166",
+              "AFBE 176",
+              "AFBE 186",
+              "AFBE 196"
+            ]
+          }
+        ]
+      },
+      "ampe": {
+        "name": "Agribiosystems Machinery and Power Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 101 and page 115",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "AMPE 113",
+              "AMPE 123",
+              "AMPE 133",
+              "AMPE 134",
+              "AMPE 153",
+              "AMPE 173",
+              "AMPE 183"
+            ]
+          }
+        ]
+      },
+      "absee": {
+        "name": "Agrometeorology, Bio-structures, and Environment Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 101 and page 116",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "ABSE 141",
+              "ABSE 142",
+              "ABSE 152",
+              "ABSE 162",
+              "ABSE 172",
+              "ABSE 181",
+              "ABSE 182"
+            ]
+          }
+        ]
+      },
+      "lwre": {
+        "name": "Land and Water Resources Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 101 and page 117",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "LWRE 167",
+              "LWRE 177",
+              "LWRE 178",
+              "LWRE 179",
+              "LWRE 187",
+              "LWRE 188"
+            ]
+          }
+        ]
+      },
+      "fpe": {
+        "name": "Forest Products Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 101",
+        "note": "Offered with CFNR's Department of Forest Products and Paper Science. Your 3 specialization courses are picked with your adviser."
+      }
+    },
     "tracks": null,
     "defaultTrack": null,
     "majorCourses": [
@@ -8181,6 +8598,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Curricula diverge starting 1st year 1st sem.",
     "majorCourses": [
       {
         "code": "CHE 10",
@@ -8627,6 +9046,910 @@ const UPLB_PROGRAMS = {
         "prereqs": []
       }
     ],
+    "specializations": {
+      "general": {
+        "name": "General Chemical Engineering",
+        "source": "Department of Chemical Engineering curriculum sheets, https://dche.uplb.edu.ph/curriculum-details-bs-che/"
+      },
+      "sugar": {
+        "name": "Sugar Technology",
+        "source": "Department of Chemical Engineering curriculum sheets, https://dche.uplb.edu.ph/curriculum-details-bs-che/",
+        "note": "163 units in all. The department sheet lists ChE 198 twice, and GradeSim keeps the third-year midyear one.",
+        "majorCourses": [
+          {
+            "code": "CHE 10",
+            "title": "Introduction to Chemical Engineering Profession",
+            "units": 1,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 18",
+            "title": "University Chemistry",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 18.1",
+            "title": "University Chemistry Laboratory",
+            "units": 2,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "MATH 27",
+            "title": "Analytic Geometry and Calculus II",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PHYS 51",
+            "title": "Elements of Physics",
+            "units": 4,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PHYS 51.1",
+            "title": "Elements of Physics Laboratory",
+            "units": 1,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "MCB 11",
+            "title": "Biology and Applications of Microorganisms",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PI 10",
+            "title": "The Life and Works of Jose Rizal",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 32",
+            "title": "Quantitative Inorganic Analysis",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 32.1",
+            "title": "Quantitative Inorganic Analysis Laboratory",
+            "units": 2,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 40",
+            "title": "Basic Organic Chemistry",
+            "units": 4,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 40.1",
+            "title": "Basic Organic Chemistry Laboratory",
+            "units": 1,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "MATH 28",
+            "title": "Analytic Geometry and Calculus III",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ARTS 1",
+            "title": "Critical Perspectives in the Arts",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "STS 1",
+            "title": "Science, Technology and Society",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 11",
+            "title": "Statics of Rigid Bodies",
+            "units": 3,
+            "year": 1,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 148",
+            "title": "Sugar Analysis and Factory Operations Control",
+            "units": 3,
+            "year": 1,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 30",
+            "title": "Fundamentals of Chemical Engineering",
+            "units": 4,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 185",
+            "title": "Sugar Laws and Economics",
+            "units": 2,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 12",
+            "title": "Dynamics of Rigid Bodies",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "EE 1",
+            "title": "Basic Electrical Engineering",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 111",
+            "title": "Physical Chemistry I",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 160",
+            "title": "Introductory Biochemistry",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "KAS 1",
+            "title": "Kasaysayan ng Pilipinas",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 26",
+            "title": "Computer Applications in Engineering",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 185",
+            "title": "Chemical Engineering Laws, Ethics, Specifications and Contracts",
+            "units": 2,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 10.1",
+            "title": "Engineering Graphics Laboratory",
+            "units": 2,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 21",
+            "title": "Mathematical Methods in Engineering",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 111.1",
+            "title": "Physical Chemistry I Laboratory",
+            "units": 2,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 112",
+            "title": "Physical Chemistry II",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 32",
+            "title": "Industrial Stoichiometry",
+            "units": 3,
+            "year": 2,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 181",
+            "title": "Waste Management in the Sugar Industry",
+            "units": 3,
+            "year": 2,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 142",
+            "title": "Chemical Engineering Thermodynamics I",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 147",
+            "title": "Application of Fluid Dynamics in Chemical Engineering",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 149",
+            "title": "Transport Phenomena",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 152",
+            "title": "Separation Processes",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "COMM 10",
+            "title": "Critical Perspectives in Communication",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ETHICS 1",
+            "title": "Ethics and Moral Reasoning in Everyday Life",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 13",
+            "title": "Strength of Materials",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 143",
+            "title": "Chemical Engineering Thermodynamics II",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 145",
+            "title": "Chemical Reaction Engineering",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 153",
+            "title": "Transfer Operations I",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 154",
+            "title": "Transfer Operations II",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 154",
+            "title": "Field and Factory Operations and Processes",
+            "units": 5,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENG 10",
+            "title": "Writing of Scientific Papers",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 198",
+            "title": "Internship",
+            "units": 3,
+            "year": 3,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 157.1",
+            "title": "Chemical Engineering Unit Operations Laboratory",
+            "units": 2,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 192",
+            "title": "Chemical Process Equipment Design",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 170",
+            "title": "Instrumentation and Process Control Application to Sugar Industries",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 171",
+            "title": "Sugarcane By-Products Utilization and Sucrochemistry",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 193",
+            "title": "Sugar Process Engineering and Plant Design",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "STAT 168",
+            "title": "Response Surface Methodology",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 200",
+            "title": "Undergraduate Thesis",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 200 (2)",
+            "title": "Undergraduate Thesis",
+            "units": 3,
+            "year": 4,
+            "sem": "2",
+            "prereqs": [
+              "SUTC 200"
+            ]
+          }
+        ]
+      },
+      "pulp": {
+        "name": "Pulp and Paper Technology",
+        "source": "Department of Chemical Engineering curriculum sheets, https://dche.uplb.edu.ph/curriculum-details-bs-che/",
+        "note": "165 units in all.",
+        "majorCourses": [
+          {
+            "code": "CHE 10",
+            "title": "Introduction to Chemical Engineering Profession",
+            "units": 1,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 18",
+            "title": "University Chemistry",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 18.1",
+            "title": "University Chemistry Laboratory",
+            "units": 2,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "MATH 27",
+            "title": "Analytic Geometry and Calculus II",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PHYS 51",
+            "title": "Elements of Physics",
+            "units": 4,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PHYS 51.1",
+            "title": "Elements of Physics Laboratory",
+            "units": 1,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "MCB 11",
+            "title": "Biology and Applications of Microorganisms",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PI 10",
+            "title": "The Life and Works of Jose Rizal",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 32",
+            "title": "Quantitative Inorganic Analysis",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 32.1",
+            "title": "Quantitative Inorganic Analysis Laboratory",
+            "units": 2,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 40",
+            "title": "Basic Organic Chemistry",
+            "units": 4,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 40.1",
+            "title": "Basic Organic Chemistry Laboratory",
+            "units": 1,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "MATH 28",
+            "title": "Analytic Geometry and Calculus III",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ARTS 1",
+            "title": "Critical Perspectives in the Arts",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "STS 1",
+            "title": "Science, Technology and Society",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 30",
+            "title": "Fundamentals of Chemical Engineering",
+            "units": 4,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 11",
+            "title": "Statics of Rigid Bodies",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 10.1",
+            "title": "Engineering Graphics Laboratory",
+            "units": 2,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "EE 1",
+            "title": "Basic Electrical Engineering",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 160",
+            "title": "Introductory Biochemistry",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 111",
+            "title": "Physical Chemistry I",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "KAS 1",
+            "title": "Kasaysayan ng Pilipinas",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 32",
+            "title": "Industrial Stoichiometry",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "FPPS 111",
+            "title": "Wood and Fiber Anatomy",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "FPPS 131",
+            "title": "Wood Chemistry I",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 12",
+            "title": "Dynamics of Rigid Bodies",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 21",
+            "title": "Mathematical Methods in Engineering",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 111.1",
+            "title": "Physical Chemistry I Laboratory",
+            "units": 2,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 112",
+            "title": "Physical Chemistry II",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 142",
+            "title": "Chemical Engineering Thermodynamics I",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 147",
+            "title": "Application of Fluid Dynamics in Chemical Engineering",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 149",
+            "title": "Transport Phenomena",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 152",
+            "title": "Separation Processes",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "FPPS 132",
+            "title": "Pulp and Paper Technology",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "FPPS 132.1",
+            "title": "Pulp and Paper Laboratory",
+            "units": 2,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 13",
+            "title": "Strength of Materials",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 26",
+            "title": "Computer Applications in Engineering",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 143",
+            "title": "Chemical Engineering Thermodynamics II",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 145",
+            "title": "Chemical Reaction Engineering",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 153",
+            "title": "Transfer Operations I",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 154",
+            "title": "Transfer Operations II",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 170",
+            "title": "Instrumentation and Process Control for the Pulp and Paper Industry",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "COMM 10",
+            "title": "Critical Perspectives in Communication",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 198",
+            "title": "Internship",
+            "units": 3,
+            "year": 3,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 157.1",
+            "title": "Chemical Engineering Unit Operations Laboratory",
+            "units": 2,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 185",
+            "title": "Chemical Engineering Laws, Ethics, Specifications and Contracts",
+            "units": 2,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 192",
+            "title": "Chemical Process Equipment Design",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 188",
+            "title": "Environmental Technology for the Pulp and Paper Industry",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 200",
+            "title": "Undergraduate Thesis",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENG 10",
+            "title": "Writing of Scientific Papers",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "STAT 168",
+            "title": "Response Surface Methodology",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 193",
+            "title": "Pulp and Paper Plant Design",
+            "units": 3,
+            "year": 4,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 199",
+            "title": "Undergraduate Seminar in Pulp and Paper",
+            "units": 1,
+            "year": 4,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 200 (2)",
+            "title": "Undergraduate Thesis",
+            "units": 3,
+            "year": 4,
+            "sem": "2",
+            "prereqs": [
+              "PPT 200"
+            ]
+          },
+          {
+            "code": "FPPS 183",
+            "title": "Engineering Economic Analysis",
+            "units": 3,
+            "year": 4,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ETHICS 1",
+            "title": "Ethics and Moral Reasoning in Everyday Life",
+            "units": 3,
+            "year": 4,
+            "sem": "2",
+            "prereqs": []
+          }
+        ]
+      }
+    },
     "requiredCodes": [
       "CHE 10",
       "CHEM 18",
@@ -9185,6 +10508,71 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Specialization",
+    "specializationWhen": "Specialization courses are taken in 4th year; students usually pick by 3rd year.",
+    "specializations": {
+      "power": {
+        "name": "Power Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 103 and page 123",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "EE 161",
+              "EE 162",
+              "EE 163",
+              "EE 177"
+            ]
+          }
+        ]
+      },
+      "electronics": {
+        "name": "Electronics Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 103 and page 123",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "EE 177",
+              "EE 186",
+              "EE 187",
+              "EE 188"
+            ]
+          }
+        ]
+      },
+      "computer": {
+        "name": "Computer Engineering",
+        "source": "UPLB catalog, College of Engineering and Agro-Industrial Technology, page 103 and page 123",
+        "note": "EE 176 is 4 units.",
+        "pools": [
+          {
+            "name": "Specialization",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3"
+            ],
+            "courses": [
+              "EE 175",
+              "EE 176",
+              "EE 187",
+              "EE 188"
+            ]
+          }
+        ]
+      }
+    },
     "majorCourses": [
       {
         "code": "MATH 27",
@@ -11144,6 +12532,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Specialization",
+    "specializationWhen": "Specialization courses start in 3rd year 2nd sem.",
     "specializations": {
       "development": {
         "name": "Development Economics",
@@ -11657,6 +13047,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Specialization",
+    "specializationWhen": "Track courses start in 3rd year 2nd sem.",
     "specializations": {
       "pefm": {
         "name": "Production Economics and Farm Management",
@@ -12273,6 +13665,8 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Track",
+    "specializationWhen": "Track courses start in 3rd year 1st sem.",
     "specializations": {
       "management": {
         "name": "Agribusiness Management",
@@ -13467,6 +14861,25 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Stream",
+    "specializationWhen": "Specialization courses start in 3rd year 1st sem (12 units).",
+    "specializations": {
+      "environmental": {
+        "name": "Environmental Forestry",
+        "source": "UPLB catalog, College of Forestry and Natural Resources, page 125 and page 128",
+        "note": "Pick 12 units (4 specialization courses) in this stream with your CFNR adviser."
+      },
+      "production": {
+        "name": "Production and Industrial Forestry",
+        "source": "UPLB catalog, College of Forestry and Natural Resources, page 125 and page 128",
+        "note": "Pick 12 units (4 specialization courses) in this stream with your CFNR adviser."
+      },
+      "social": {
+        "name": "Social Forestry and Agroforestry",
+        "source": "UPLB catalog, College of Forestry and Natural Resources, page 125 and page 128",
+        "note": "Pick 12 units (4 specialization courses) in this stream with your CFNR adviser."
+      }
+    },
     "majorCourses": [
       {
         "code": "FOR 1",
@@ -14135,10 +15548,13 @@ const UPLB_PROGRAMS = {
     "geCoursesRequired": 9,
     "hkCoursesRequired": 4,
     "nstpCoursesRequired": 2,
+    "specializationLabel": "Major",
+    "specializationWhen": "Major courses start in 3rd year 1st sem.",
     "specializations": {
       "hsp": {
         "name": "Human Settlements Planning",
         "source": "DCERP undergraduate page, https://dcerp.che.uplb.edu.ph/?p=2646",
+        "note": "Graduates can take the Environmental Planner (EnP) licensure exam.",
         "pools": [
           {
             "name": "Major",
@@ -14159,6 +15575,67 @@ const UPLB_PROGRAMS = {
               "CERP 165",
               "CERP 166",
               "CERP 170"
+            ]
+          }
+        ]
+      },
+      "hfd": {
+        "name": "Human and Family Development",
+        "source": "UPLB catalog, College of Human Ecology, page 135 and page 138",
+        "note": "Pick 7 HFDS courses with your adviser. Thesis is HFDS 200.",
+        "pools": [
+          {
+            "name": "Major",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 5",
+              "MAJ 6",
+              "MAJ 7"
+            ],
+            "courses": [
+              "HFDS 105",
+              "HFDS 115",
+              "HFDS 124",
+              "HFDS 130",
+              "HFDS 135",
+              "HFDS 140",
+              "HFDS 145",
+              "HFDS 150",
+              "HFDS 155",
+              "HFDS 160",
+              "HFDS 165",
+              "HFDS 170",
+              "HFDS 175",
+              "HFDS 180"
+            ]
+          }
+        ]
+      },
+      "soctech": {
+        "name": "Social Technology",
+        "source": "UPLB catalog, College of Human Ecology, page 135 and page 140",
+        "note": "Your 7th Major slot is picked with your adviser (such as HUME 190 or HUME 191). Thesis is SDS 200.",
+        "pools": [
+          {
+            "name": "Major",
+            "slots": [
+              "MAJ 1",
+              "MAJ 2",
+              "MAJ 3",
+              "MAJ 4",
+              "MAJ 5",
+              "MAJ 6"
+            ],
+            "courses": [
+              "SDS 152",
+              "SDS 153",
+              "SDS 162",
+              "SDS 163",
+              "SDS 168",
+              "SDS 174"
             ]
           }
         ]
@@ -16318,6 +17795,9 @@ if (typeof module !== 'undefined' && module.exports) {
     isGECourse,
     genericRequirementCourses,
     applySpecialization,
+    activeProgramCourses,
+    specializationLabel,
+    detectSpecialization,
     getPlannerCourses,
     getCompletedRequirementSlotCodes,
     countCompletedGE,

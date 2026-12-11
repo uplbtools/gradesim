@@ -66,7 +66,7 @@ h3 {
 }
 
 h3 {
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   margin-bottom: 8px;
 }
 
@@ -130,12 +130,14 @@ fieldset {
   background: var(--brand-tint-strong);
 }
 
-.wrapped-id input[type="file"] {
+.wrapped-id input[type="file"],
+.simple-card-panel input[type="file"] {
   font: 0.875rem var(--font-sans);
   color: var(--muted);
 }
 
-.wrapped-id input[type="file"]::file-selector-button {
+.wrapped-id input[type="file"]::file-selector-button,
+.simple-card-panel input[type="file"]::file-selector-button {
   min-height: 36px;
   margin-right: 10px;
   padding: 6px 14px;
@@ -715,6 +717,10 @@ select {
   cursor: pointer;
 }
 
+.major-top {
+  margin-top: 10px;
+}
+
 /* Loading and empty states */
 .loading,
 .no-data {
@@ -768,6 +774,27 @@ select {
 
 .gwa-value {
   font-variant-numeric: tabular-nums;
+}
+
+.latest-sem-gwa .stat-block {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: var(--brand-tint);
+  border-color: var(--brand-line);
+}
+
+.latest-sem-gwa .stat-value {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--brand);
+}
+
+.latest-sem-gwa .stat-note {
+  grid-column: 1;
 }
 
 .gwa-section .disclaimer {
@@ -968,10 +995,58 @@ body.needs-program #programLabel {
   display: inline-flex;
 }
 
-.pick-exclusions {
-  display: block;
-  margin: 0 auto 12px;
+.grades-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.pick-exclusions,
+.share-gwa-btn {
+  display: inline-block;
+  margin: 0;
   font-size: 0.8rem;
+}
+
+.simple-card-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 12px;
+}
+
+.simple-card-panel[hidden] {
+  display: none;
+}
+
+.simple-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 1.125rem;
+}
+
+.simple-card-canvas {
+  width: 190px;
+  aspect-ratio: 9 / 16;
+  align-self: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: #f7f3ee;
+}
+
+.simple-card-panel label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.simple-card-panel select {
+  min-height: 36px;
+  padding: 6px 30px 6px 10px;
 }
 
 .exclude-toggle:hover {

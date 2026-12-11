@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.9 (2026-12-11)
+
+- BS Agriculture, BS Human Ecology, BA Communication Arts, BS Agricultural Biotechnology, BS Agricultural and Biosystems Engineering, BS Electrical Engineering and BS Forestry now list all their majors, streams and specializations, with a Major picker under the program selector and auto-detection from your AMIS grades.
+- BS Chemical Engineering has its three majors. Pick General, Sugar Technology or Pulp and Paper Technology under Major, and the checklist and honors count follow that major's curriculum.
+- Terms with a GWA from 1.7501 to 2.0000 and at least 15 academic units now show Honor Roll.
+- Added a shareable Simple GWA story card on the Grades tab and as a Simple card style in Wrapped.
+- The Grades home now shows the latest semester GWA beside the overall GWA, and Simple story cards can use your own background image.
+
 ## 2.2.8 (2026-12-11)
 
 - Buttons, tabs and selects are 44 px tall on touch screens.

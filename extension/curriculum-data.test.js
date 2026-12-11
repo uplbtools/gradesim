@@ -95,6 +95,7 @@ Object.values(UPLB_PROGRAMS).filter(p => p.tracks).forEach(p => {
 // by the program, and every pool must fill MAJ slots the checklist has.
 // A specialization's `courses` rows are checked the same way; a row with a
 // `slot` replaces that MAJ slot, any other row adds its units to the total.
+// A major's `majorCourses` replaces the checklist, so the total is its own.
 // These are in the catalog PDFs but had no AMIS class in the terms we have.
 const NOT_IN_AMIS = new Set(['SFI 123', 'SFI 143', 'AF 199', 'SOIL 191', 'FRM 110', 'BIO 151', 'BIO 130A', 'BIO 130B', 'MCB 101', 'BOT 110', 'BOT 140', 'ZOO 140', 'ZOO 113', 'CHEM 102', 'PHYS 193.1', 'WLDL 101']);
 const checklistCodes = new Set(Object.values(UPLB_PROGRAMS).flatMap(p => (p.majorCourses || []).map(c => normalizeCourseCode(c.code))));
@@ -104,7 +105,7 @@ Object.values(UPLB_PROGRAMS).filter(p => p.specializations).forEach(p => {
   Object.entries(p.specializations).forEach(([key, spec]) => {
     if (!spec.name || !/page \d+|https:\/\//.test(spec.source || '')) fail(p.code, `specialization ${key} needs a name and a catalog page or link`);
     const courseRows = spec.courses || [];
-    courseRows.forEach(c => {
+    [...courseRows, ...(spec.majorCourses || [])].forEach(c => {
       if (c.slot && !(rows.get(c.slot) && rows.get(c.slot).genericRequirement === 'elective')) fail(p.code, `${key} slot ${c.slot} is not a MAJ elective row`);
       if (!c.title || !(c.units > 0) || !(c.year >= 1) || !['1', '2', 'midyear'].includes(c.sem)) fail(p.code, `${key}: ${c.code} row is incomplete`);
     });
@@ -126,7 +127,10 @@ Object.values(UPLB_PROGRAMS).filter(p => p.specializations).forEach(p => {
     const plan = getPlannerCourses(p, p.defaultTrack, key);
     const codes = plan.map(c => normalizeCourseCode(c.code));
     if (new Set(codes).size !== codes.length) fail(p.code, `${key} plans a course twice`);
-    const added = courseRows.reduce((s, c) => s + c.units - (c.slot ? rows.get(c.slot).units : 0), 0);
+    const units = list => list.reduce((s, c) => s + c.units, 0);
+    const added = spec.majorCourses
+      ? units(spec.majorCourses) - units(p.majorCourses)
+      : courseRows.reduce((s, c) => s + c.units - (c.slot ? rows.get(c.slot).units : 0), 0);
     if (plan.reduce((s, c) => s + c.units, 0) !== baseUnits + added) fail(p.code, `${key} changes the unit total`);
     const stated = Number((spec.note || '').match(/^(\d+) units in all/)?.[1]);
     const nonGwa = plan.filter(c => !isNonGwaCourseCode(c.code)).reduce((s, c) => s + c.units, 0);
