@@ -83,3 +83,11 @@ delete UPLB_PROGRAMS.SOON;
 assert.strictEqual(getProgramDataQuality('NOPE').confident, false);
 
 console.log('curriculum.test.js: all assertions passed');
+
+const CHE = UPLB_PROGRAMS.BSCHE;
+const units = list => list.reduce((s, c) => s + c.units, 0);
+assert.ok(codesOf(getPlannerCourses(CHE, null, 'general')).includes('CHE 191'));
+const pulpPlan = getPlannerCourses(CHE, null, 'pulp');
+assert.ok(codesOf(pulpPlan).includes('FPPS 111') && !codesOf(pulpPlan).includes('CHE 191'));
+assert.strictEqual(units(CHE.specializations.pulp.majorCourses) + 9, 165);
+assert.strictEqual(units(CHE.specializations.sugar.majorCourses) + 9, 163);

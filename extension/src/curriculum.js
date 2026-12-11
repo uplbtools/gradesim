@@ -166,9 +166,11 @@ function freeElectiveCourses(program, track) {
 // courses than slots keeps the slots and lists the courses as `options`.
 // `courses` are full checklist rows the specialization adds (BS MST's
 // specialization subjects); a row with `slot` replaces that slot instead.
+// `majorCourses` is a major's whole checklist (BS ChE's Sugar Technology).
 function applySpecialization(rows, program, specKey) {
   const spec = program?.specializations?.[specKey];
   if (!spec) return rows;
+  if (spec.majorCourses) return spec.majorCourses;
   const bySlot = new Map();
   (spec.pools || []).forEach(pool => pool.slots.forEach((slot, i) => bySlot.set(slot, { pool, i })));
   const toRow = ({ slot, ...course }) => ({ prereqs: [], ...course });
@@ -8627,6 +8629,910 @@ const UPLB_PROGRAMS = {
         "prereqs": []
       }
     ],
+    "specializations": {
+      "general": {
+        "name": "General Chemical Engineering",
+        "source": "Department of Chemical Engineering curriculum sheets, https://dche.uplb.edu.ph/curriculum-details-bs-che/"
+      },
+      "sugar": {
+        "name": "Sugar Technology",
+        "source": "Department of Chemical Engineering curriculum sheets, https://dche.uplb.edu.ph/curriculum-details-bs-che/",
+        "note": "163 units in all. The department sheet lists ChE 198 twice, and GradeSim keeps the third-year midyear one.",
+        "majorCourses": [
+          {
+            "code": "CHE 10",
+            "title": "Introduction to Chemical Engineering Profession",
+            "units": 1,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 18",
+            "title": "University Chemistry",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 18.1",
+            "title": "University Chemistry Laboratory",
+            "units": 2,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "MATH 27",
+            "title": "Analytic Geometry and Calculus II",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PHYS 51",
+            "title": "Elements of Physics",
+            "units": 4,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PHYS 51.1",
+            "title": "Elements of Physics Laboratory",
+            "units": 1,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "MCB 11",
+            "title": "Biology and Applications of Microorganisms",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PI 10",
+            "title": "The Life and Works of Jose Rizal",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 32",
+            "title": "Quantitative Inorganic Analysis",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 32.1",
+            "title": "Quantitative Inorganic Analysis Laboratory",
+            "units": 2,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 40",
+            "title": "Basic Organic Chemistry",
+            "units": 4,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 40.1",
+            "title": "Basic Organic Chemistry Laboratory",
+            "units": 1,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "MATH 28",
+            "title": "Analytic Geometry and Calculus III",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ARTS 1",
+            "title": "Critical Perspectives in the Arts",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "STS 1",
+            "title": "Science, Technology and Society",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 11",
+            "title": "Statics of Rigid Bodies",
+            "units": 3,
+            "year": 1,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 148",
+            "title": "Sugar Analysis and Factory Operations Control",
+            "units": 3,
+            "year": 1,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 30",
+            "title": "Fundamentals of Chemical Engineering",
+            "units": 4,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 185",
+            "title": "Sugar Laws and Economics",
+            "units": 2,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 12",
+            "title": "Dynamics of Rigid Bodies",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "EE 1",
+            "title": "Basic Electrical Engineering",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 111",
+            "title": "Physical Chemistry I",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 160",
+            "title": "Introductory Biochemistry",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "KAS 1",
+            "title": "Kasaysayan ng Pilipinas",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 26",
+            "title": "Computer Applications in Engineering",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 185",
+            "title": "Chemical Engineering Laws, Ethics, Specifications and Contracts",
+            "units": 2,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 10.1",
+            "title": "Engineering Graphics Laboratory",
+            "units": 2,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 21",
+            "title": "Mathematical Methods in Engineering",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 111.1",
+            "title": "Physical Chemistry I Laboratory",
+            "units": 2,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 112",
+            "title": "Physical Chemistry II",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 32",
+            "title": "Industrial Stoichiometry",
+            "units": 3,
+            "year": 2,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 181",
+            "title": "Waste Management in the Sugar Industry",
+            "units": 3,
+            "year": 2,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 142",
+            "title": "Chemical Engineering Thermodynamics I",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 147",
+            "title": "Application of Fluid Dynamics in Chemical Engineering",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 149",
+            "title": "Transport Phenomena",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 152",
+            "title": "Separation Processes",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "COMM 10",
+            "title": "Critical Perspectives in Communication",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ETHICS 1",
+            "title": "Ethics and Moral Reasoning in Everyday Life",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 13",
+            "title": "Strength of Materials",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 143",
+            "title": "Chemical Engineering Thermodynamics II",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 145",
+            "title": "Chemical Reaction Engineering",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 153",
+            "title": "Transfer Operations I",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 154",
+            "title": "Transfer Operations II",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 154",
+            "title": "Field and Factory Operations and Processes",
+            "units": 5,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENG 10",
+            "title": "Writing of Scientific Papers",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 198",
+            "title": "Internship",
+            "units": 3,
+            "year": 3,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 157.1",
+            "title": "Chemical Engineering Unit Operations Laboratory",
+            "units": 2,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 192",
+            "title": "Chemical Process Equipment Design",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 170",
+            "title": "Instrumentation and Process Control Application to Sugar Industries",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 171",
+            "title": "Sugarcane By-Products Utilization and Sucrochemistry",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 193",
+            "title": "Sugar Process Engineering and Plant Design",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "STAT 168",
+            "title": "Response Surface Methodology",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 200",
+            "title": "Undergraduate Thesis",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "SUTC 200 (2)",
+            "title": "Undergraduate Thesis",
+            "units": 3,
+            "year": 4,
+            "sem": "2",
+            "prereqs": [
+              "SUTC 200"
+            ]
+          }
+        ]
+      },
+      "pulp": {
+        "name": "Pulp and Paper Technology",
+        "source": "Department of Chemical Engineering curriculum sheets, https://dche.uplb.edu.ph/curriculum-details-bs-che/",
+        "note": "165 units in all.",
+        "majorCourses": [
+          {
+            "code": "CHE 10",
+            "title": "Introduction to Chemical Engineering Profession",
+            "units": 1,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 18",
+            "title": "University Chemistry",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 18.1",
+            "title": "University Chemistry Laboratory",
+            "units": 2,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "MATH 27",
+            "title": "Analytic Geometry and Calculus II",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PHYS 51",
+            "title": "Elements of Physics",
+            "units": 4,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PHYS 51.1",
+            "title": "Elements of Physics Laboratory",
+            "units": 1,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "MCB 11",
+            "title": "Biology and Applications of Microorganisms",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PI 10",
+            "title": "The Life and Works of Jose Rizal",
+            "units": 3,
+            "year": 1,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 32",
+            "title": "Quantitative Inorganic Analysis",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 32.1",
+            "title": "Quantitative Inorganic Analysis Laboratory",
+            "units": 2,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 40",
+            "title": "Basic Organic Chemistry",
+            "units": 4,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 40.1",
+            "title": "Basic Organic Chemistry Laboratory",
+            "units": 1,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "MATH 28",
+            "title": "Analytic Geometry and Calculus III",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ARTS 1",
+            "title": "Critical Perspectives in the Arts",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "STS 1",
+            "title": "Science, Technology and Society",
+            "units": 3,
+            "year": 1,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 30",
+            "title": "Fundamentals of Chemical Engineering",
+            "units": 4,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 11",
+            "title": "Statics of Rigid Bodies",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 10.1",
+            "title": "Engineering Graphics Laboratory",
+            "units": 2,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "EE 1",
+            "title": "Basic Electrical Engineering",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 160",
+            "title": "Introductory Biochemistry",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 111",
+            "title": "Physical Chemistry I",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "KAS 1",
+            "title": "Kasaysayan ng Pilipinas",
+            "units": 3,
+            "year": 2,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 32",
+            "title": "Industrial Stoichiometry",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "FPPS 111",
+            "title": "Wood and Fiber Anatomy",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "FPPS 131",
+            "title": "Wood Chemistry I",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 12",
+            "title": "Dynamics of Rigid Bodies",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 21",
+            "title": "Mathematical Methods in Engineering",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 111.1",
+            "title": "Physical Chemistry I Laboratory",
+            "units": 2,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHEM 112",
+            "title": "Physical Chemistry II",
+            "units": 3,
+            "year": 2,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 142",
+            "title": "Chemical Engineering Thermodynamics I",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 147",
+            "title": "Application of Fluid Dynamics in Chemical Engineering",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 149",
+            "title": "Transport Phenomena",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 152",
+            "title": "Separation Processes",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "FPPS 132",
+            "title": "Pulp and Paper Technology",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "FPPS 132.1",
+            "title": "Pulp and Paper Laboratory",
+            "units": 2,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 13",
+            "title": "Strength of Materials",
+            "units": 3,
+            "year": 3,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENSC 26",
+            "title": "Computer Applications in Engineering",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 143",
+            "title": "Chemical Engineering Thermodynamics II",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 145",
+            "title": "Chemical Reaction Engineering",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 153",
+            "title": "Transfer Operations I",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 154",
+            "title": "Transfer Operations II",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 170",
+            "title": "Instrumentation and Process Control for the Pulp and Paper Industry",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "COMM 10",
+            "title": "Critical Perspectives in Communication",
+            "units": 3,
+            "year": 3,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 198",
+            "title": "Internship",
+            "units": 3,
+            "year": 3,
+            "sem": "midyear",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 157.1",
+            "title": "Chemical Engineering Unit Operations Laboratory",
+            "units": 2,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 185",
+            "title": "Chemical Engineering Laws, Ethics, Specifications and Contracts",
+            "units": 2,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "CHE 192",
+            "title": "Chemical Process Equipment Design",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 188",
+            "title": "Environmental Technology for the Pulp and Paper Industry",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 200",
+            "title": "Undergraduate Thesis",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "ENG 10",
+            "title": "Writing of Scientific Papers",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "STAT 168",
+            "title": "Response Surface Methodology",
+            "units": 3,
+            "year": 4,
+            "sem": "1",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 193",
+            "title": "Pulp and Paper Plant Design",
+            "units": 3,
+            "year": 4,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 199",
+            "title": "Undergraduate Seminar in Pulp and Paper",
+            "units": 1,
+            "year": 4,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "PPT 200 (2)",
+            "title": "Undergraduate Thesis",
+            "units": 3,
+            "year": 4,
+            "sem": "2",
+            "prereqs": [
+              "PPT 200"
+            ]
+          },
+          {
+            "code": "FPPS 183",
+            "title": "Engineering Economic Analysis",
+            "units": 3,
+            "year": 4,
+            "sem": "2",
+            "prereqs": []
+          },
+          {
+            "code": "ETHICS 1",
+            "title": "Ethics and Moral Reasoning in Everyday Life",
+            "units": 3,
+            "year": 4,
+            "sem": "2",
+            "prereqs": []
+          }
+        ]
+      }
+    },
     "requiredCodes": [
       "CHE 10",
       "CHEM 18",

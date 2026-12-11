@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.9 (unreleased)
+
+- BS Chemical Engineering has its three majors. Pick General, Sugar Technology or Pulp and Paper Technology under Specialization, and the checklist and honors count follow that major's curriculum.
+
 ## 2.2.8 (2026-12-11)
 
 - Buttons, tabs and selects are 44 px tall on touch screens.
