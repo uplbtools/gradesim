@@ -281,7 +281,8 @@ function renderSpecializationCourses(passed = new Set()) {
     return;
   }
   // Courses a specialization adds outright (BS MST) show as one take-all list.
-  const rows = new Map((spec.courses || []).map(c => [c.code, c]));
+  const base = new Set(program.majorCourses.map(c => c.code));
+  const rows = new Map([...(spec.courses || []), ...(spec.majorCourses || []).filter(c => !base.has(c.code))].map(c => [c.code, c]));
   const pools = [...(spec.pools || []),
     ...(rows.size ? [{ name: 'Courses for this specialization', slots: [...rows.keys()], courses: [...rows.keys()] }] : [])];
   $('specCourses').replaceChildren(...flat([
