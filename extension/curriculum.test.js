@@ -6,7 +6,10 @@ const {
   isNonGwaCourseCode,
   countCompletedGE,
   genericRequirementCourses,
-  getCompletedRequirementSlotCodes
+  getCompletedRequirementSlotCodes,
+  activeProgramCourses,
+  specializationLabel,
+  detectSpecialization
 } = require('./src/curriculum.js');
 
 assert.strictEqual(isGECourse('ARTS 1', 'Critical Perspectives in the Arts'), true);
@@ -82,8 +85,6 @@ assert.strictEqual(getProgramDataQuality('SOON').confident, false);
 delete UPLB_PROGRAMS.SOON;
 assert.strictEqual(getProgramDataQuality('NOPE').confident, false);
 
-console.log('curriculum.test.js: all assertions passed');
-
 const CHE = UPLB_PROGRAMS.BSCHE;
 const units = list => list.reduce((s, c) => s + c.units, 0);
 assert.ok(codesOf(getPlannerCourses(CHE, null, 'general')).includes('CHE 191'));
@@ -91,3 +92,38 @@ const pulpPlan = getPlannerCourses(CHE, null, 'pulp');
 assert.ok(codesOf(pulpPlan).includes('FPPS 111') && !codesOf(pulpPlan).includes('CHE 191'));
 assert.strictEqual(units(CHE.specializations.pulp.majorCourses) + 9, 165);
 assert.strictEqual(units(CHE.specializations.sugar.majorCourses) + 9, 163);
+assert.ok(activeProgramCourses(CHE, 'pulp').some(c => c.code === 'FPPS 111'));
+assert.ok(!activeProgramCourses(CHE, 'pulp').some(c => c.code === 'CHE 191'));
+
+assert.strictEqual(specializationLabel(UPLB_PROGRAMS.BSAGRI), 'Major');
+assert.strictEqual(specializationLabel(UPLB_PROGRAMS.BSFOR), 'Stream');
+assert.strictEqual(specializationLabel(UPLB_PROGRAMS.BSABME), 'Track');
+assert.strictEqual(specializationLabel(UPLB_PROGRAMS.BSABE), 'Specialization');
+assert.strictEqual(specializationLabel(UPLB_PROGRAMS.BSCS), 'Specialization');
+
+assert.strictEqual(detectSpecialization(CHE, [{ code: 'FPPS 111' }]), 'pulp');
+assert.strictEqual(detectSpecialization(CHE, [{ code: 'SUTC 148' }]), 'sugar');
+assert.strictEqual(detectSpecialization(CHE, [{ code: 'FPPS 111', result: 'failed' }]), null);
+
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSHE, [{ code: 'CERP 162' }]), 'hsp');
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSHE, [{ code: 'HFDS 135' }]), 'hfd');
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSHE, [{ code: 'SDS 152' }]), 'soctech');
+
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSAGRI, [{ code: 'ENT 101' }]), 'entomology');
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSAGRI, [{ code: 'PPTH 101' }]), 'plant_pathology');
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSAGRI, [{ code: 'WSC 101' }]), 'weed_science');
+
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BACOMM, [{ code: 'SPCM 151' }]), 'speech');
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BACOMM, [{ code: 'THEA 151' }]), 'theatre');
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BACOMM, [{ code: 'ENG 151' }]), 'writing');
+
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSABE, [{ code: 'AFBE 155' }]), 'afbe');
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSABE, [{ code: 'LWRE 177' }]), 'lwre');
+
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSEE, [{ code: 'EE 177' }]), null);
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSEE, [{ code: 'EE 177' }, { code: 'EE 162' }]), 'power');
+
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSABIO, [{ code: 'ABT 120' }]), 'animal');
+assert.strictEqual(detectSpecialization(UPLB_PROGRAMS.BSABIO, [{ code: 'ABT 140' }]), 'crop_protection');
+
+console.log('curriculum.test.js: all assertions passed');
