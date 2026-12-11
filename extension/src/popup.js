@@ -659,10 +659,10 @@ function displayGradesList(gradesBySemester, allCourses, holds = new Set()) {
     const groupGWA = calculateGroupGWA(courses);
     if (courses.some(c => holds.has(semKeyOf(c)))) groupGWA.hasFailOrInc = true;
 
-    // Scholar lists need 15 academic units (HK and NSTP don't count) and no
+    // Scholar lists need no
     // 5.00, 4.00 or INC in any course, HK and NSTP included.
     let scholar = null;
-    if (groupGWA.gwa > 0 && groupGWA.totalUnits >= 15 && !groupGWA.hasFailOrInc) {
+    if (groupGWA.gwa > 0 && !groupGWA.hasFailOrInc) {
       if (groupGWA.gwa <= 1.45) scholar = 'university';
       else if (groupGWA.gwa <= 1.75) scholar = 'college';
       else if (groupGWA.gwa <= 2.0) scholar = 'honor';
@@ -1130,10 +1130,10 @@ function generateWrappedPanels(data, courses, pick) {
 
 function simpleStanding(mode, gwa, opts = {}) {
   if (mode === 'sem') {
-    if (opts.scholar === 'University Scholar') return { label: 'University Scholar', filled: 5, highlighted: true };
-    if (opts.scholar === 'College Scholar') return { label: 'College Scholar', filled: 4, highlighted: true };
-    if (opts.scholar === 'Honor Roll') return { label: 'Honor Roll', filled: 3, highlighted: true };
-    return gwa <= 3.0 ? { label: 'Good standing', filled: 2, highlighted: false } : { label: 'Keep going', filled: 1, highlighted: false };
+    if (gwa <= 1.45) return { label: 'University Scholar', filled: 5, highlighted: true };
+    if (gwa <= 1.75) return { label: 'College Scholar', filled: 4, highlighted: true };
+    if (gwa <= 2.0) return { label: 'Honor Roll', filled: 3, highlighted: true };
+    return gwa <= 3 ? { label: 'Good Standing', filled: 2, highlighted: false } : { label: 'Needs Improvement', filled: 1, highlighted: false };
   }
   if ((opts.units ?? 1) > 0 && gwa > 0) {
     if (gwa <= 1.20) return { label: 'Summa cum laude track', filled: 5, highlighted: true };
@@ -1151,7 +1151,7 @@ function generateThisSemPanel(data, courses, pick = data.semList.length - 1) {
   const taken = inSem.filter(c => !NON_GWA_PREFIX.test((c.courseCode || '').trim()));
   const group = calculateGroupGWA(taken);
   const held = inSem.some(c => NON_GWA_PREFIX.test((c.courseCode || '').trim()) && ((c.grade || '').toString().toUpperCase().trim() === 'INC' || parseFloat(c.grade) > 3));
-  const scholar = !held && !group.hasFailOrInc && group.totalUnits >= 15
+  const scholar = !held && !group.hasFailOrInc && group.totalUnits > 0
     ? (group.gwa <= 1.45 ? 'University Scholar' : group.gwa <= 1.75 ? 'College Scholar' : group.gwa <= 2.0 ? 'Honor Roll' : null) : null;
   const stand = simpleStanding('sem', sem.gwa, { scholar, units: group.totalUnits });
   const semCourses = taken.filter(c => {
@@ -1466,9 +1466,9 @@ async function drawSimpleGwaCard(canvas, data) {
 }
 
 // Reann Vargas's pages. Each tin, tray and note is tilted, so text is drawn turned with it.
-async function drawTinFrame(canvas, p) {
+async function drawTinFrame(canvas, p, cardId) {
   const font = '"Figtree", system-ui, sans-serif';
-  const id = wrappedId();
+  const id = cardId || wrappedId();
   if (id.simple && (p.frame === 'sem' || p.frame === 'id')) {
     return drawSimpleGwaCard(canvas, {
       mode: p.frame === 'sem' ? 'sem' : 'overall',
@@ -1613,7 +1613,7 @@ async function drawTinFrame(canvas, p) {
     (lunch
       ? [[id.name, 492, 947, 155], [when.replace(' Semester', ' sem'), 510, 1011, 148], [id.course, 513, 1076, 150]]
       : [[id.name, 548, 612, 245], [when, 552, 713, 265], [id.course, 608, 793, 205]])
-      .forEach(([t, x, y, max]) => at(x, y, lunch ? -0.1 : -0.13, () => text(t, 700, lunch ? 28 : 38, lunch ? '#ffffff' : INK, 0, max)));
+      .forEach(([t, x, y, max]) => at(x, y, lunch ? -0.1 : -0.19, () => text(t, 700, lunch ? 28 : 38, lunch ? '#ffffff' : INK, 0, max)));
     ctx.textAlign = 'center';
     if (lunch) {
       at(837, 1042, 0.05, () => text(String(p.units), 800, 40, '#e3283b', 0, 90));
@@ -1631,9 +1631,9 @@ async function drawTinFrame(canvas, p) {
       });
       return canvas;
     }
-    at(411, 1273, -0.203, () => text(String(p.units), 800, 40, INK, 0, 220));
-    at(514, 1399, -0.203, () => text(p.title, 800, 36, p.title === 'Honor Roll' || /Scholar$/.test(p.title) ? RED : INK, 0, 245));
-    at(829, 1316, -0.199, () => {
+    at(411, 1285, -0.203, () => text(String(p.units), 800, 40, INK, 0, 220));
+    at(514, 1410, -0.203, () => text(p.title, 800, 36, p.title === 'Honor Roll' || /Scholar$/.test(p.title) ? RED : INK, 0, 245));
+    at(814, 1260, -0.199, () => {
       if (!g) return star(0, -18, 28, 0);
       text(g, 800, 52, RED, 0, 175);
     });
@@ -1908,7 +1908,7 @@ function initializeSimpleCard() {
     const data = currentSimpleCardData();
     if (!data) return;
     data.backgroundImage = simpleCardPhotoImage;
-    const canvas = await drawSimpleGwaCard(document.createElement('canvas'), data);
+    const canvas = await drawHomeGwaCard(document.createElement('canvas'), data);
     const scope = $('simpleCardScope').value || 'overall';
     const slug = scope.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     h('a', { download: `elbi-gradesim-gwa-${slug}.png`, href: canvas.toDataURL('image/png') }).click();
@@ -1923,13 +1923,13 @@ function updateSimpleCardUI(gradesBySemester, holds) {
     $('shareGwaBtn').setAttribute('aria-expanded', 'false');
     return;
   }
-  const prev = $('simpleCardScope').value || 'overall';
+  const prev = $('simpleCardScope').value || 'latest';
   simpleCardTerms = Object.entries(gradesBySemester).map(([label, list]) => {
     const g = calculateGroupGWA(list);
     if (!(g.gwa > 0)) return null;
     if (list.some(c => holds.has(semKeyOf(c)))) g.hasFailOrInc = true;
     let scholar = null;
-    if (g.totalUnits >= 15 && !g.hasFailOrInc) {
+    if (!g.hasFailOrInc) {
       if (g.gwa <= 1.45) scholar = 'University Scholar';
       else if (g.gwa <= 1.75) scholar = 'College Scholar';
       else if (g.gwa <= 2.0) scholar = 'Honor Roll';
@@ -1945,10 +1945,12 @@ function updateSimpleCardUI(gradesBySemester, holds) {
   }).filter(Boolean).sort((a, b) => b.abs - a.abs);
 
   $('simpleCardScope').replaceChildren(
+    h('option', { value: 'latest' }, 'Latest semester'),
     h('option', { value: 'overall' }, 'Overall GWA'),
     ...simpleCardTerms.map(t => h('option', { value: t.key }, t.label))
   );
-  $('simpleCardScope').value = simpleCardTerms.some(t => t.key === prev) ? prev : 'overall';
+  $('simpleCardScope').value = prev === 'overall' || simpleCardTerms.some(t => t.key === prev) ? prev : 'latest';
+  if (!$('simpleCardPanel').dataset.initialized) { $('simpleCardPanel').hidden = false; $('simpleCardPanel').dataset.initialized = 'true'; $('shareGwaBtn').setAttribute('aria-expanded', 'true'); }
   if (!$('simpleCardPanel').hidden) renderSimpleCardPanel();
 }
 
@@ -1960,7 +1962,7 @@ function currentSimpleCardData() {
   const program = $('programSelect').value || undefined;
   const show = $('simpleCardShow').value || 'full';
   const scope = $('simpleCardScope').value || 'overall';
-  const term = simpleCardTerms.find(t => t.key === scope);
+  const term = scope === 'latest' ? simpleCardTerms[0] : simpleCardTerms.find(t => t.key === scope);
   if (term) {
     const stand = simpleStanding('sem', term.gwa, { scholar: term.scholar, units: term.units });
     return {
@@ -1988,7 +1990,11 @@ function renderSimpleCardPanel() {
   $('simpleCardShow').value = shows.includes(curShow) ? curShow : 'full';
   const canvas = $('simpleCardCanvas');
   canvas.setAttribute('aria-label', `${data.termLabel}, GWA ${shownGwa(data.gwa, data.show)}, ${data.standing}`);
-  drawSimpleGwaCard(canvas, data);
+  drawHomeGwaCard(canvas, data);
+}
+
+function drawHomeGwaCard(canvas, data) {
+  return drawTinFrame(canvas, { frame: data.mode === 'sem' ? 'sem' : 'id', title: data.standing, value: data.gwa, subtitle: data.termLabel, units: data.units }, { name: '', year: '', course: data.program || '', show: data.show, amis: data.amis, photoImage: data.backgroundImage });
 }
 
 /* ---------- Grade refresh, backup and clear data (platform) ---------- */
