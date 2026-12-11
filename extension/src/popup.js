@@ -695,6 +695,7 @@ function displayRemaining() {
   const curriculum = getCurrentCurriculum();
 
   $('honorsGwa').replaceChildren();
+  window.honorsData = window.gradesData;
   if (window.gradesData) displayHonorStatus(window.gradesData.gwa, window.gradesData.totalUnits);
   const quality = getProgramDataQuality(curriculum.code);
   showNotice($('whatifQuality'), !quality.confident && {
@@ -778,12 +779,13 @@ function displayHonorsGwa(surplus, allCourses) {
   if (!surplus.length) return;
   const skip = new Set(surplus.map(r => removalKey(r.termId, r.code)));
   const { gwa, totalUnits } = calculateGWA(allCourses.filter(c => !skip.has(removalKey(c.termId, c.courseCode))), excludedCourses);
+  window.honorsData = { gwa, totalUnits };
   displayHonorStatus(gwa, totalUnits);
   $('honorsGwa').replaceChildren(
     stat('GWA for Latin honors', gwa.toFixed(4), { variant: 'row' }),
     h('details', { class: 'stat-note left-out' },
-      h('summary', {}, `Leaves out ${surplus.length} extra ${surplus.length === 1 ? 'elective' : 'electives'}`),
-      `${surplus.map(r => r.code).join(', ')} count in your GWA but not for honors, which takes only the electives your program requires.`));
+      h('summary', {}, `Your ${surplus.length} extra ${surplus.length === 1 ? "elective doesn't" : "electives don't"} count for honors`),
+      `Latin honors count only the courses your program requires, so ${surplus.map(r => r.code).join(', ')} ${surplus.length === 1 ? 'is' : 'are'} left out.`));
 }
 
 // A 4.00 gets one removal exam. Picking its result recomputes everything as
@@ -854,8 +856,10 @@ function renderWhatIf() {
   const el = $('whatifResults');
   const data = window.gradesData;
   const left = window.requirementsLeft;
-  $('whatifNow').textContent = data?.gwa > 0 ? `Your GWA is ${data.gwa.toFixed(4)} now.` : '';
-  $('honorsNeed').replaceChildren(...honorsNeed(data, left));
+  const g = window.honorsData || data;
+  const forHonors = g !== data ? ' for Latin honors' : '';
+  $('whatifNow').textContent = g?.gwa > 0 ? `Your GWA${forHonors} is ${g.gwa.toFixed(4)} now.` : '';
+  $('honorsNeed').replaceChildren(...honorsNeed(g, left));
   if (!data) { el.replaceChildren(); return; }
   if (!left) {
     showNotice(el, { tone: 'warn', icon: 'alert', body: `GradeSim doesn't have the ${getCurrentCurriculum().name} checklist yet, so it can't count your remaining units. Your GWA on the Grades tab still works.` });
@@ -865,7 +869,7 @@ function renderWhatIf() {
   let radio = document.querySelector('input[name="targetHonor"]:checked');
   if (!radio) {
     // Start on the best honor still in reach, or cum laude.
-    const best = gwaOutlook(data.gwa, data.totalUnits, left.gwaUnits, 1.75).bestHonor;
+    const best = gwaOutlook(g.gwa, g.totalUnits, left.gwaUnits, 1.75).bestHonor;
     radio = document.querySelector(`input[name="targetHonor"][value="${(best ? best[1] : 1.75).toFixed(2)}"]`);
     radio.checked = true;
   }
@@ -875,7 +879,7 @@ function renderWhatIf() {
     return;
   }
 
-  const o = gwaOutlook(data.gwa, data.totalUnits, left.gwaUnits, target);
+  const o = gwaOutlook(g.gwa, g.totalUnits, left.gwaUnits, target);
   const name = HONOR_NAMES[target.toFixed(2)] || `A GWA of ${target.toFixed(2)}`;
   let hero;
   let tone;
@@ -885,7 +889,7 @@ function renderWhatIf() {
   if (o.status === 'out-of-reach') {
     hero = stat('Best GWA still possible', o.ceiling.toFixed(2), { variant: 'hero', note: 'with 1.00 in every course left' });
     [tone, ic] = ['bad', 'x'];
-    const best = o.bestHonor && gwaOutlook(data.gwa, data.totalUnits, left.gwaUnits, o.bestHonor[1]);
+    const best = o.bestHonor && gwaOutlook(g.gwa, g.totalUnits, left.gwaUnits, o.bestHonor[1]);
     message = `${name} is out of reach. ` + (best
       ? `${o.bestHonor[0]} is still possible ${best.status === 'any-pass' ? 'if you pass everything' : `with an average of ${best.required.toFixed(2)} or better`}.`
       : 'No Latin honor is in reach now, but every grade better than your GWA still raises it.');
@@ -894,7 +898,7 @@ function renderWhatIf() {
   } else if (o.status === 'any-pass') {
     hero = stat('Average you need', '3.00', { variant: 'hero', note: 'any passing grade' });
     [tone, ic] = ['ok', 'check'];
-    message = data.gwa <= target ? `You're at ${name.toLowerCase()} now. Pass every course left and you keep it.` : `Pass every course left and you reach ${name.toLowerCase()}.`;
+    message = g.gwa <= target ? `You're at ${name.toLowerCase()} now. Pass every course left and you keep it.` : `Pass every course left and you reach ${name.toLowerCase()}.`;
   } else {
     hero = stat('Average you need', o.required.toFixed(2), { variant: 'hero', note: `on your ${unitsText(left.gwaUnits)} left` });
     const r = o.required;
@@ -903,7 +907,40 @@ function renderWhatIf() {
     message = `${name} is in reach with ${how}.`;
   }
 
-  el.replaceChildren(hero, notice({ tone, icon: ic, body: message, action }));
+  el.replaceChildren(hero, notice({ tone, icon: ic, body: message, action }), tryGradesFold(g, left));
+}
+
+const triedGrades = {};
+let tryOpen = false;
+function tryGradesFold(g, left) {
+  const rows = left.left.filter(c => !isNonGwaCourseCode(c.code) && Number(c.units) > 0);
+  if (!rows.length) return null;
+  const result = h('p', { class: 'tried' });
+  const show = () => {
+    let sum = g.gwa * g.totalUnits;
+    let units = g.totalUnits;
+    let n = 0;
+    rows.forEach(c => {
+      const v = parseFloat(triedGrades[c.code]);
+      if (!v) return;
+      sum += v * Number(c.units);
+      units += Number(c.units);
+      n++;
+    });
+    if (!n) { result.replaceChildren(h('span', { class: 'hint' }, 'Pick a grade for any course and see your GWA.')); return; }
+    const honor = LATIN_HONORS.find(([, cut]) => sum / units <= cut + 1e-9);
+    result.replaceChildren('Your GWA would be ', h('strong', {}, (sum / units).toFixed(4)), honor ? `, ${honor[0].toLowerCase()}.` : ', no Latin honor.', ' ',
+      h('span', { class: 'hint' }, `${n} of ${rows.length} courses have a grade.`));
+  };
+  show();
+  const grades = ['1.00', '1.25', '1.50', '1.75', '2.00', '2.25', '2.50', '2.75', '3.00', '5.00'];
+  return h('details', { class: 'try-grades', open: tryOpen, ontoggle: e => { tryOpen = e.currentTarget.open; } },
+    h('summary', {}, icon('chevron'), "Try grades on what's left"),
+    result,
+    h('ul', { class: 'try-list' }, rows.map(c => h('li', {},
+      h('label', { for: `try-${c.code}` }, h('strong', {}, c.code), ' ', h('span', { class: 'hint' }, unitsText(Number(c.units)))),
+      h('select', { id: `try-${c.code}`, onchange: e => { triedGrades[c.code] = e.currentTarget.value; show(); } },
+        option('', 'No grade'), grades.map(v => { const o = option(v, v); o.selected = triedGrades[c.code] === v; return o; }))))));
 }
 
 /* ---------- Wrapped ---------- */
@@ -918,7 +955,7 @@ function initializeWrapped() {
   $('wrappedExport').addEventListener('click', exportWrappedToPNG);
   $('wrappedName').addEventListener('input', redrawTin);
   $('wrappedShow').addEventListener('change', e => (gwaShows[wrappedPanels[wrappedCurrentPanel].frame] = e.target.value));
-  ['wrappedShow', 'wrappedPhoto'].forEach(id => $(id).addEventListener('change', redrawTin));
+  ['wrappedShow', 'wrappedCard', 'wrappedPhoto'].forEach(id => $(id).addEventListener('change', redrawTin));
   $('wrappedPhotoFile').addEventListener('change', loadWrappedPhoto);
   $('wrappedPhotoRemove').addEventListener('click', () => {
     wrappedPhotoImage = undefined;
@@ -1141,7 +1178,7 @@ function wrappedId() {
     ? new Date(fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   return {
     name: $('wrappedName').value.trim(), year, course: $('programSelect').value, show: $('wrappedShow').value || 'none',
-    amis, photo: $('wrappedPhoto').checked, photoImage: wrappedPhotoImage,
+    amis, photo: $('wrappedPhoto').checked, photoImage: wrappedPhotoImage, lunch: $('wrappedCard').value === 'lunch',
   };
 }
 
@@ -1165,7 +1202,9 @@ const CREDIT = 'Design by Reann Vargas';
 // Reann Vargas's pages. Each tin, tray and note is tilted, so text is drawn turned with it.
 async function drawTinFrame(canvas, p) {
   const font = '"Figtree", system-ui, sans-serif';
-  const src = `frames/${FRAMES[p.frame]}.jpg`;
+  const id = wrappedId();
+  const lunch = p.frame === 'sem' && id.lunch;
+  const src = `frames/${lunch ? 'lunch' : FRAMES[p.frame]}.jpg`;
   const img = tinImages[src] ||= Object.assign(new Image(), { src });
   await Promise.all([img.decode(), document.fonts.load(`800 88px ${font}`)]);
   canvas.width = 1080;
@@ -1214,7 +1253,6 @@ async function drawTinFrame(canvas, p) {
     }
     ctx.fill();
   });
-  const id = wrappedId();
   const photo = id.photoImage || (tinImages['frames/photo.jpg'] ||= Object.assign(new Image(), { src: 'frames/photo.jpg' }));
   if (!id.photoImage && id.photo && p.frame !== 'id' && p.frame !== 'sem') await photo.decode();
   const drawPhoto = (w, h) => {
@@ -1227,10 +1265,12 @@ async function drawTinFrame(canvas, p) {
   if (id.photoImage && p.frame === 'sem') {
     ctx.save();
     ctx.beginPath();
-    [[164, 633], [181, 631], [204, 620], [235, 615], [267, 610], [287, 605], [311, 607], [336, 600], [342, 616], [405, 799], [403, 819], [415, 846], [414, 864], [423, 881], [243, 910], [232, 888], [217, 851], [214, 832], [185, 747], [179, 685]].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    if (lunch) ctx.arc(203, 1057, 80, 0, Math.PI * 2);
+    else [[164, 633], [181, 631], [204, 620], [235, 615], [267, 610], [287, 605], [311, 607], [336, 600], [342, 616], [405, 799], [403, 819], [415, 846], [414, 864], [423, 881], [243, 910], [232, 888], [217, 851], [214, 832], [185, 747], [179, 685]].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
     ctx.closePath();
     ctx.clip();
-    at(294, 754, -0.29, () => drawPhoto(204, 314));
+    if (lunch) at(203, 1057, 0, () => drawPhoto(170, 170));
+    else at(294, 754, -0.29, () => drawPhoto(204, 314));
     ctx.restore();
   }
   const polaroid = (x, y, w, turn) => at(x, y, turn, () => {
@@ -1287,10 +1327,29 @@ async function drawTinFrame(canvas, p) {
   // Reann's SEM STATS page. The strips and boxes are tilted, so each value turns with its line.
   if (p.frame === 'sem') {
     const [term, ay] = p.subtitle.split(' AY ');
+    const when = ay ? `${term} ${ay}` : term;
     ctx.textAlign = 'left';
-    [[id.name, 548, 612, 245], [ay ? `${term} ${ay}` : term, 552, 713, 265], [id.course, 608, 793, 205]]
-      .forEach(([t, x, y, max]) => at(x, y, -0.13, () => text(t, 700, 38, INK, 0, max)));
+    (lunch
+      ? [[id.name, 492, 947, 155], [when.replace(' Semester', ' sem'), 510, 1011, 148], [id.course, 513, 1076, 150]]
+      : [[id.name, 548, 612, 245], [when, 552, 713, 265], [id.course, 608, 793, 205]])
+      .forEach(([t, x, y, max]) => at(x, y, lunch ? -0.1 : -0.13, () => text(t, 700, lunch ? 28 : 38, lunch ? '#ffffff' : INK, 0, max)));
     ctx.textAlign = 'center';
+    if (lunch) {
+      at(837, 1042, 0.05, () => text(String(p.units), 800, 40, '#e3283b', 0, 90));
+      at(755, 1427, 0, () => text(p.title, 800, 30, /Scholar$/.test(p.title) ? RED : INK, 0, 190));
+      at(286, 1400, 0, () => {
+        if (!g) return star(0, -24, 34, 0);
+        text(g, 800, 56, '#6b3d12', 5, 175, 4);
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = '#6b3d12';
+        ctx.strokeText(g, 4, 5, 175);
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeText(g, 0, 0, 175);
+        text(g, 800, 56, '#b6671b', 0, 175);
+      });
+      return canvas;
+    }
     at(411, 1273, -0.203, () => text(String(p.units), 800, 40, INK, 0, 220));
     at(514, 1399, -0.203, () => text(p.title, 800, 36, /Scholar$/.test(p.title) ? RED : INK, 0, 245));
     at(829, 1316, -0.199, () => {
@@ -1561,7 +1620,7 @@ function wireBackup() {
     // keep the file loadable by the web app importer.
     const backup = { source: 'elbi-gradesim', schemaVersion: BACKUP_SCHEMA_VERSION, timestamp: new Date().toISOString(), ...data };
     const url = globalThis.URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
-    h('a', { href: url, download: `elbi-gradesim-backup-${new Date().toISOString().slice(0, 10)}.json` }).click();
+    h('a', { href: url, download: `elbi-gradesim-grades-${new Date().toISOString().slice(0, 10)}.json` }).click();
     globalThis.URL.revokeObjectURL(url);
   });
   $('importBtn').addEventListener('click', () => importFile.click());
@@ -1584,11 +1643,11 @@ function wireBackup() {
 // from version 1 or the web app and use the same keys.
 function parseBackup(text) {
   let obj;
-  try { obj = JSON.parse(text); } catch (e) { throw new Error("GradeSim can't read that file, so nothing changed. Pick the backup GradeSim saved."); }
-  if (!obj || obj.source !== 'elbi-gradesim') throw new Error("That file isn't a GradeSim backup, so nothing changed.");
+  try { obj = JSON.parse(text); } catch (e) { throw new Error("GradeSim can't read that file, so nothing changed. Pick the file GradeSim saved."); }
+  if (!obj || obj.source !== 'elbi-gradesim') throw new Error("That file isn't from GradeSim, so nothing changed.");
   const v = obj.schemaVersion == null ? 1 : obj.schemaVersion;
   if (!Number.isInteger(v) || v < 1 || v > BACKUP_SCHEMA_VERSION) {
-    throw new Error('That backup comes from a newer GradeSim. Update the extension, then load it again.');
+    throw new Error('That file comes from a newer GradeSim. Update the extension, then load it again.');
   }
   const toSave = {};
   BACKUP_KEYS.forEach(k => { if (obj[k] != null) toSave[k] = obj[k]; });

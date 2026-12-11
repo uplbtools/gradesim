@@ -64,11 +64,8 @@ for (const { termId, classes } of sorted) {
     entry.units = Number.parseFloat(course.units) || entry.units || 0;
     entry.title = course.title || entry.title;
     entry.catalogSem = course.sem_offered && course.sem_offered !== '--' ? course.sem_offered.replace(/"/g, '') : entry.catalogSem;
-    entry.pre = req.pre;
-    entry.co = req.co;
-    entry.standing = req.standing;
-    entry.coi = req.coi;
-    entry.note = req.note;
+    // AMIS lists some courses twice, and the newer record can come with no requisites.
+    if (!entry.pre || req.pre.length || req.co.length || req.standing || req.coi || req.note) Object.assign(entry, req);
     catalog[code] = entry;
   }
   activeHere.forEach(code => { catalog[code].offered[sem]++; });

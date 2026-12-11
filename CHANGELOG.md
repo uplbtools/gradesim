@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.2.8 (2026-12-11)
+
+- Buttons, tabs and selects are 44 px tall on touch screens.
+- PHYS 72, BIO 130A, MATH 133 and SFI 30 need their prerequisites again, so a failed course can delay the plan as it should.
+- The Wrapped photo button matches the other buttons.
+- Dropdown arrows sit in from the edge.
+- The "Set a target" link under the GWA no longer stretches the line above it.
+- Save backup and Load backup are now Save a file and Load a file, matching the web app.
+- The class planner inside AMIS gets the live AMIS sections and schedules for the term, so it plans with what AMIS shows today.
+- The planner on room-tba.uplb.tools gets the same live AMIS classes when you click Refresh classes from AMIS with AMIS open in another tab.
+- The "Only N% of courses have known prerequisites" warning is gone. It counted courses with no prerequisite as missing data.
+- The honors target and the What if tab use your GWA for Latin honors, so they agree with the honors badge.
+- Target has "Try grades on what's left". Pick a grade for any course you still need and see your GWA and Latin honor.
+- The sem card can be drawn on Reann Vargas's lunch tray.
+
 ## 2.2.7 (2026-12-10)
 
 - The Grades tab says which Latin honor is in reach and the average it needs, with a link to Target.

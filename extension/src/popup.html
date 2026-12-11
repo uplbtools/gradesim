@@ -165,6 +165,8 @@
               <div id="wrappedId" class="wrapped-id" hidden>
                 <label class="wrapped-sem" for="wrappedSem">Sem</label>
                 <select class="wrapped-sem" id="wrappedSem"></select>
+                <label class="wrapped-sem" for="wrappedCard">Card</label>
+                <select class="wrapped-sem" id="wrappedCard"><option value="tin">Tin</option><option value="lunch">Lunch tray</option></select>
                 <label class="wrapped-name" for="wrappedName">Your name on the card</label>
                 <input class="wrapped-name" id="wrappedName" type="text" maxlength="40" autocomplete="name">
                 <label class="wrapped-gwa" for="wrappedShow">GWA on the card</label>
@@ -184,8 +186,8 @@
     </div>
 
     <div class="data-actions-footer">
-      <button id="exportBtn" class="header-btn" type="button" title="Save your grades and settings to a file"><span data-icon="download"></span>Save backup</button>
-      <button id="importBtn" class="header-btn" type="button" title="Load grades and settings from a backup"><span data-icon="upload"></span>Load backup</button>
+      <button id="exportBtn" class="header-btn" type="button" title="Save your grades and settings to a file"><span data-icon="download"></span>Save a file</button>
+      <button id="importBtn" class="header-btn" type="button" title="Load grades and settings from a file you saved"><span data-icon="upload"></span>Load a file</button>
       <input type="file" id="importFile" accept=".json" hidden>
     </div>
     <div id="dataNotice" aria-live="polite"></div>
@@ -221,15 +223,15 @@
       <div class="help-item">
         <span class="help-icon"><span data-icon="download"></span></span>
         <div class="help-text">
-          <strong>Backup and restore</strong>
-          <p>Save backup puts your grades and settings in a file. Load backup brings them back later or on another device.</p>
+          <strong>Save or load a file</strong>
+          <p>Save a file puts your grades and settings in a file. Load a file brings them back later or on another device.</p>
         </div>
       </div>
       <div class="help-item">
         <span class="help-icon"><span data-icon="trash"></span></span>
         <div class="help-text">
           <strong>Clear my data</strong>
-          <p>Delete your grades and every setting GradeSim saved in this browser. Save a backup first if you want a copy.</p>
+          <p>Delete your grades and every setting GradeSim saved in this browser. Save a file first if you want a copy.</p>
           <button id="clearDataBtn" class="btn btn-danger btn-sm" type="button">Clear my data</button>
         </div>
       </div>
