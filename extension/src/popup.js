@@ -1466,9 +1466,9 @@ async function drawSimpleGwaCard(canvas, data) {
 }
 
 // Reann Vargas's pages. Each tin, tray and note is tilted, so text is drawn turned with it.
-async function drawTinFrame(canvas, p) {
+async function drawTinFrame(canvas, p, cardId) {
   const font = '"Figtree", system-ui, sans-serif';
-  const id = wrappedId();
+  const id = cardId || wrappedId();
   if (id.simple && (p.frame === 'sem' || p.frame === 'id')) {
     return drawSimpleGwaCard(canvas, {
       mode: p.frame === 'sem' ? 'sem' : 'overall',
@@ -1908,7 +1908,7 @@ function initializeSimpleCard() {
     const data = currentSimpleCardData();
     if (!data) return;
     data.backgroundImage = simpleCardPhotoImage;
-    const canvas = await drawSimpleGwaCard(document.createElement('canvas'), data);
+    const canvas = await drawHomeGwaCard(document.createElement('canvas'), data);
     const scope = $('simpleCardScope').value || 'overall';
     const slug = scope.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     h('a', { download: `elbi-gradesim-gwa-${slug}.png`, href: canvas.toDataURL('image/png') }).click();
@@ -1923,7 +1923,7 @@ function updateSimpleCardUI(gradesBySemester, holds) {
     $('shareGwaBtn').setAttribute('aria-expanded', 'false');
     return;
   }
-  const prev = $('simpleCardScope').value || 'overall';
+  const prev = $('simpleCardScope').value || 'latest';
   simpleCardTerms = Object.entries(gradesBySemester).map(([label, list]) => {
     const g = calculateGroupGWA(list);
     if (!(g.gwa > 0)) return null;
@@ -1945,10 +1945,12 @@ function updateSimpleCardUI(gradesBySemester, holds) {
   }).filter(Boolean).sort((a, b) => b.abs - a.abs);
 
   $('simpleCardScope').replaceChildren(
+    h('option', { value: 'latest' }, 'Latest semester'),
     h('option', { value: 'overall' }, 'Overall GWA'),
     ...simpleCardTerms.map(t => h('option', { value: t.key }, t.label))
   );
-  $('simpleCardScope').value = simpleCardTerms.some(t => t.key === prev) ? prev : 'overall';
+  $('simpleCardScope').value = prev === 'overall' || simpleCardTerms.some(t => t.key === prev) ? prev : 'latest';
+  if (!$('simpleCardPanel').dataset.initialized) { $('simpleCardPanel').hidden = false; $('simpleCardPanel').dataset.initialized = 'true'; $('shareGwaBtn').setAttribute('aria-expanded', 'true'); }
   if (!$('simpleCardPanel').hidden) renderSimpleCardPanel();
 }
 
@@ -1960,7 +1962,7 @@ function currentSimpleCardData() {
   const program = $('programSelect').value || undefined;
   const show = $('simpleCardShow').value || 'full';
   const scope = $('simpleCardScope').value || 'overall';
-  const term = simpleCardTerms.find(t => t.key === scope);
+  const term = scope === 'latest' ? simpleCardTerms[0] : simpleCardTerms.find(t => t.key === scope);
   if (term) {
     const stand = simpleStanding('sem', term.gwa, { scholar: term.scholar, units: term.units });
     return {
@@ -1988,7 +1990,11 @@ function renderSimpleCardPanel() {
   $('simpleCardShow').value = shows.includes(curShow) ? curShow : 'full';
   const canvas = $('simpleCardCanvas');
   canvas.setAttribute('aria-label', `${data.termLabel}, GWA ${shownGwa(data.gwa, data.show)}, ${data.standing}`);
-  drawSimpleGwaCard(canvas, data);
+  drawHomeGwaCard(canvas, data);
+}
+
+function drawHomeGwaCard(canvas, data) {
+  return drawTinFrame(canvas, { frame: data.mode === 'sem' ? 'sem' : 'id', title: data.standing, value: data.gwa, subtitle: data.termLabel, units: data.units }, { name: '', year: '', course: data.program || '', show: data.show, amis: data.amis, photoImage: data.backgroundImage });
 }
 
 /* ---------- Grade refresh, backup and clear data (platform) ---------- */
