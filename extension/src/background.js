@@ -5,7 +5,72 @@
 // No data is ever sent to external servers
 
 // Clear my data (popup Help). Removes every key this extension stored.
+const AMIS_ENROLLMENT_URL = 'https://amis.uplb.edu.ph/student/enrollment';
+const APPLY_STATE_KEY = 'amisApplySchedule';
+const APPLY_NOTICE_KEY = 'amisApplyNotice';
+const APPLY_ALLOWED_ORIGINS = new Set(['https://amis.uplb.edu.ph', 'https://room-tba.uplb.tools']);
+const normalizeCourseText = value => String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();
+
+function sanitizeApplyPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Array.isArray(payload.courses)) return null;
+  if (payload.courses.length > 30) return null;
+  const courses = [];
+  for (const raw of payload.courses) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const courseCode = normalizeCourseText(raw.courseCode || raw.course || raw.code);
+    if (!/^[A-Z0-9][A-Z0-9 -]{0,31}$/.test(courseCode)) return null;
+    const sections = Array.isArray(raw.sections) ? raw.sections : [];
+    const lectureSection = normalizeCourseText(raw.lectureSection || raw.section || '');
+    const childSection = normalizeCourseText(raw.childSection || '');
+    const cleanSections = [...new Set([...sections, lectureSection, childSection]
+      .map(normalizeCourseText).filter(value => /^[A-Z0-9-]{1,24}$/.test(value)))];
+    if (!cleanSections.length) return null;
+    courses.push({ courseCode, lectureSection: lectureSection || cleanSections[0],
+      childSection: childSection || cleanSections[1] || null, sections: cleanSections });
+  }
+  if (!courses.length) return null;
+  return {
+    courses,
+    term: Number.isSafeInteger(Number(payload.term)) ? Number(payload.term) : null,
+    active: true,
+    status: 'waiting-for-enrollment',
+    startedAt: Number(payload.startedAt) || Date.now(),
+    completedRemovals: 0,
+    completedAdditions: 0,
+    completedEnlistments: 0,
+  };
+}
+
+async function openEnrollmentForApply(payload, sender) {
+  if (!sender.url || !APPLY_ALLOWED_ORIGINS.has(new URL(sender.url).origin)) {
+    return { ok: false, error: 'Schedule application request was not from an approved planner page.' };
+  }
+  const state = sanitizeApplyPayload(payload);
+  if (!state) return { ok: false, error: 'The planner schedule is empty or has invalid course selections.' };
+  await chrome.storage.local.set({ [APPLY_STATE_KEY]: state, [APPLY_NOTICE_KEY]: null });
+
+  const tabs = await chrome.tabs.query({ url: 'https://amis.uplb.edu.ph/*' });
+  const currentTab = tabs.find(tab => tab.id === sender.tab?.id);
+  const existingEnrollment = tabs.find(tab => {
+    try { return new URL(tab.url).pathname.replace(/\/+$/, '') === '/student/enrollment'; }
+    catch { return false; }
+  });
+  const target = currentTab || existingEnrollment;
+  if (target?.id != null) {
+    await chrome.tabs.update(target.id, { url: AMIS_ENROLLMENT_URL, active: true });
+    chrome.tabs.sendMessage(target.id, { type: 'RESUME_AMIS_APPLY' }).catch(() => {});
+    return { ok: true, tabId: target.id };
+  }
+  const tab = await chrome.tabs.create({ url: AMIS_ENROLLMENT_URL, active: true });
+  return { ok: true, tabId: tab.id };
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'AMIS_APPLY_SCHEDULE') {
+    openEnrollmentForApply(message.payload, sender)
+      .then(sendResponse, error => sendResponse({ ok: false, error: error?.message || 'Could not open AMIS enrollment.' }));
+    return true;
+  }
   if (message?.type === 'AMIS_INSTRUCTORS_REFRESH') {
     if (!sender.url || new URL(sender.url).origin !== 'https://room-tba.uplb.tools') return false;
     chrome.tabs.query({ url: 'https://amis.uplb.edu.ph/*' }).then(async tabs => {

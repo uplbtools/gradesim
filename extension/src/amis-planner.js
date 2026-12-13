@@ -2,6 +2,12 @@
   'use strict';
   const GRADESIM_ORIGIN = 'https://gradesim.uplb.tools';
   const ROOM_TBA_ORIGIN = 'https://room-tba.uplb.tools';
+  const AMIS_ORIGIN = 'https://amis.uplb.edu.ph';
+  const ENROLLMENT_URL = 'https://amis.uplb.edu.ph/student/enrollment';
+  const APPLY_STORAGE_KEY = 'amisApplySchedule';
+  const APPLY_NOTICE_KEY = 'amisApplyNotice';
+  const WAIT_MESSAGE = 'Please wait for the program to apply your schedule. Do not close or refresh.';
+  const DONE_MESSAGE = 'New schedule application done.';
   const LAST_TAB_KEY = 'amisPlannerTab';
   const BASE = 'https://api-amis.uplb.edu.ph/api';
   const data = globalThis.GradeSimAmis;
@@ -57,10 +63,448 @@
     return pending;
   }
 
+  let applyRunning = false;
+  let isApplyingLock = false;
+  let applyState = null;
+  let dialogControls = null;
+  let dialogControlState = new Map();
+
+  const normalizeText = value => String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();
+
+  function normalizePlannedCourses(rawCourses) {
+    if (!Array.isArray(rawCourses)) return [];
+    const byCourse = new Map();
+    for (const item of rawCourses) {
+      if (!item) continue;
+      if (typeof item === 'string') {
+        const code = normalizeText(item);
+        if (code && !byCourse.has(code)) {
+          byCourse.set(code, { courseCode: code, lectureSection: null, childSection: null, sections: [] });
+        }
+        continue;
+      }
+      if (Array.isArray(item)) {
+        const code = normalizeText(item[0]);
+        const sec = normalizeText(item[1]);
+        const type = normalizeText(item[2] || 'LEC');
+        if (!code) continue;
+        let entry = byCourse.get(code);
+        if (!entry) {
+          entry = { courseCode: code, lectureSection: null, childSection: null, sections: [] };
+          byCourse.set(code, entry);
+        }
+        if (sec && !entry.sections.includes(sec)) entry.sections.push(sec);
+        if (sec) {
+          if (type === 'LEC' || !entry.lectureSection) entry.lectureSection = sec;
+          else if (!entry.childSection && sec !== entry.lectureSection) entry.childSection = sec;
+        }
+        continue;
+      }
+      if (typeof item === 'object') {
+        const code = normalizeText(item.courseCode || item.course || item.code);
+        if (!code) continue;
+        let entry = byCourse.get(code);
+        if (!entry) {
+          entry = { courseCode: code, lectureSection: null, childSection: null, sections: [] };
+          byCourse.set(code, entry);
+        }
+        if (item.lectureSection) {
+          const lec = normalizeText(item.lectureSection);
+          if (lec) {
+            entry.lectureSection = lec;
+            if (!entry.sections.includes(lec)) entry.sections.push(lec);
+          }
+        }
+        if (item.childSection) {
+          const child = normalizeText(item.childSection);
+          if (child) {
+            entry.childSection = child;
+            if (!entry.sections.includes(child)) entry.sections.push(child);
+          }
+        }
+        if (item.section) {
+          const sec = normalizeText(item.section);
+          const type = normalizeText(item.type || 'LEC');
+          if (sec) {
+            if (!entry.sections.includes(sec)) entry.sections.push(sec);
+            if (type === 'LEC' || !entry.lectureSection) entry.lectureSection = sec;
+            else if (!entry.childSection && sec !== entry.lectureSection) entry.childSection = sec;
+          }
+        }
+        if (Array.isArray(item.sections)) {
+          for (const s of item.sections) {
+            const sec = normalizeText(s);
+            if (!sec) continue;
+            if (!entry.sections.includes(sec)) entry.sections.push(sec);
+            if (!entry.lectureSection) entry.lectureSection = sec;
+            else if (!entry.childSection && sec !== entry.lectureSection) entry.childSection = sec;
+          }
+        }
+      }
+    }
+    return [...byCourse.values()];
+  }
+
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const visible = el => !!el && el.isConnected !== false && (el.getClientRects?.().length ?? 1) > 0;
+  const buttonText = el => normalizeText(el?.textContent);
+
+  function showApplyOverlay(active, message = WAIT_MESSAGE) {
+    isApplyingLock = active;
+    launcher.disabled = active;
+    if (dialogControls) {
+      for (const control of dialogControls) {
+        if (active) {
+          if (!dialogControlState.has(control)) {
+            dialogControlState.set(control, {
+              disabled: Boolean(control.disabled),
+              ariaDisabled: control.getAttribute?.('aria-disabled') ?? null,
+            });
+          }
+          if ('disabled' in control) control.disabled = true;
+          control.setAttribute?.('aria-disabled', 'true');
+        } else {
+          const previous = dialogControlState.get(control);
+          if (previous && 'disabled' in control) control.disabled = previous.disabled;
+          if (previous?.ariaDisabled == null) control.removeAttribute?.('aria-disabled');
+          else control.setAttribute?.('aria-disabled', previous.ariaDisabled);
+        }
+      }
+      if (!active) dialogControlState.clear();
+    }
+
+    let overlay = root.querySelector?.('[data-gradesim-apply-overlay]');
+    if (active && !overlay) {
+      const style = element('style');
+      style.setAttribute('data-gradesim-apply-style', 'true');
+      style.textContent = `.apply-overlay{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;pointer-events:all;user-select:none;background-color:rgba(123,17,19,.3);background-image:linear-gradient(to right,rgba(220,38,38,.5) 1px,transparent 1px),linear-gradient(to bottom,rgba(220,38,38,.5) 1px,transparent 1px);background-size:24px 24px;cursor:wait}.apply-overlay__message{max-width:560px;padding:20px 28px;border:2px solid #dc2626;border-radius:10px;background:#7b1113;color:#fff;font:700 16px/1.5 system-ui,sans-serif;text-align:center;box-shadow:0 10px 30px #0007}`;
+      overlay = element('div');
+      overlay.className = 'apply-overlay';
+      overlay.setAttribute('data-gradesim-apply-overlay', 'true');
+      overlay.setAttribute('role', 'alertdialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-live', 'assertive');
+      overlay.tabIndex = 0;
+      const label = element('div', message);
+      label.className = 'apply-overlay__message';
+      overlay.append(label);
+      root.append(style, overlay);
+      overlay.focus();
+    } else if (active && overlay) {
+      const label = overlay.querySelector?.('.apply-overlay__message');
+      if (label) label.textContent = message;
+    } else if (!active && overlay) {
+      overlay.remove();
+      root.querySelector?.('[data-gradesim-apply-style]')?.remove();
+    }
+  }
+
+  async function setApplyState(nextState) {
+    applyState = nextState;
+    await chrome.storage.local.set({ [APPLY_STORAGE_KEY]: nextState });
+    showApplyOverlay(Boolean(nextState?.active), nextState?.message || WAIT_MESSAGE);
+  }
+
+  function showApplyNotice(message, isError = false) {
+    const notice = element('div', message);
+    notice.setAttribute('role', isError ? 'alert' : 'status');
+    notice.style.cssText = `position:fixed;top:18px;right:18px;z-index:2147483647;max-width:min(520px,calc(100vw - 36px));padding:12px 16px;border:1px solid ${isError ? '#dc2626' : '#86efac'};border-radius:8px;background:${isError ? '#fef2f2' : '#dcfce7'};color:${isError ? '#991b1b' : '#166534'};font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px #0002`;
+    root.querySelector?.('[data-gradesim-apply-notice]')?.remove();
+    notice.setAttribute('data-gradesim-apply-notice', 'true');
+    root.append(notice);
+  }
+
+  function waitUntil(check, { timeout = 30000, interval = 250, description = 'AMIS page' } = {}) {
+    const started = Date.now();
+    return new Promise((resolve, reject) => {
+      const poll = () => {
+        let result;
+        try { result = check(); } catch { result = null; }
+        if (result) return resolve(result);
+        if (Date.now() - started >= timeout) return reject(new Error(`Timed out waiting for ${description}.`));
+        setTimeout(poll, interval);
+      };
+      poll();
+    });
+  }
+
+  function enrollmentRows() {
+    const activeList = document.querySelector?.('#active-enlistment, #active-enlistments');
+    let scope = activeList;
+    if (!scope) {
+      const heading = [...(document.querySelectorAll?.('h1,h2,h3,h4,h5,h6,[role="heading"]') || [])]
+        .find(node => visible(node) && buttonText(node) === 'ACTIVE ENLISTMENT');
+      scope = heading?.closest?.('section, article, .card, [class*="enlistment"]')
+        || heading?.parentElement?.parentElement
+        || null;
+    }
+    if (!scope) return [];
+
+    const candidates = [...(scope.querySelectorAll?.('tr,[role="row"],.grid.grid-cols-5,.enlistment-row,.active-enlistment-row,li') || [])];
+    const rows = candidates.filter(row => visible(row)
+      && [...(row.querySelectorAll?.('button,a') || [])].some(control => ['REMOVE', 'CANCEL', 'ENLIST'].includes(buttonText(control))));
+    if (rows.length) return [...new Set(rows)];
+
+    const fallback = [];
+    for (const control of scope.querySelectorAll?.('button,a') || []) {
+      if (!['REMOVE', 'CANCEL', 'ENLIST'].includes(buttonText(control))) continue;
+      let row = control.parentElement;
+      while (row && row !== scope) {
+        const text = normalizeText(row.textContent);
+        if (/\b(BOOKMARKED|ENLISTED|ENROLLED|FINALIZED)\b/.test(text)) {
+          fallback.push(row);
+          break;
+        }
+        row = row.parentElement;
+      }
+    }
+    return [...new Set(fallback)].filter(visible);
+  }
+
+  function hasEnrollmentSection() {
+    if (document.querySelector?.('#active-enlistment, #active-enlistments')) return true;
+    return [...(document.querySelectorAll?.('h1,h2,h3,h4,h5,h6,[role="heading"]') || [])]
+      .some(node => visible(node) && buttonText(node) === 'ACTIVE ENLISTMENT');
+  }
+
+  function findRowButton(row, label) {
+    return [...(row?.querySelectorAll?.('button,a') || [])].find(button => buttonText(button) === label);
+  }
+
+  async function removeExistingBookmarks(state) {
+    const maxActions = 60;
+    for (let action = 0; action < maxActions; action++) {
+      const rows = enrollmentRows();
+      const bookmarked = rows.find(row => /\bBOOKMARKED\b/.test(normalizeText(row.textContent)));
+      if (!bookmarked) {
+        const enlisted = rows.find(row => /\b(ENLISTED|ENROLLED)\b/.test(normalizeText(row.textContent)));
+        if (enlisted) {
+          const cancel = findRowButton(enlisted, 'CANCEL');
+          if (!cancel || cancel.disabled) {
+            throw new Error('AMIS has an enlisted course that cannot currently be cancelled. It was not changed.');
+          }
+          cancel.click();
+          await setApplyState({ ...state, status: 'awaiting-amis-cancellation-confirmation', updatedAt: Date.now() });
+          await waitUntil(() => !enlisted.isConnected || !/\b(ENLISTED|ENROLLED)\b/.test(normalizeText(enlisted.textContent)), {
+            timeout: 120000, description: 'your confirmation of the AMIS cancellation',
+          });
+          state.completedRemovals = (state.completedRemovals || 0) + 1;
+          await setApplyState({ ...state, status: 'removing', updatedAt: Date.now() });
+          await pause(500);
+          continue;
+        }
+        const finalized = rows.some(row => /\bFINALIZED\b/.test(normalizeText(row.textContent)));
+        if (finalized) {
+          throw new Error('AMIS has finalized courses that cannot be replaced automatically. They were not changed.');
+        }
+        return;
+      }
+      const remove = findRowButton(bookmarked, 'REMOVE');
+      if (!remove || remove.disabled) throw new Error('Could not safely locate an enabled Remove button for a bookmarked course.');
+      remove.click();
+      await waitUntil(() => !bookmarked.isConnected || !/\bBOOKMARKED\b/.test(normalizeText(bookmarked.textContent)), {
+        timeout: 20000, description: 'the bookmarked course removal to settle',
+      });
+      await pause(350);
+      state.completedRemovals = (state.completedRemovals || 0) + 1;
+      await setApplyState({ ...state, status: 'removing', updatedAt: Date.now() });
+    }
+    throw new Error('AMIS still shows bookmarked courses after the safe removal limit.');
+  }
+
+  function searchInputs() {
+    const inputs = [...(document.querySelectorAll?.('#active-enlistment ~ * input[type="text"], input[type="text"]') || [])]
+      .filter(input => visible(input) && !input.closest?.('#active-enlistment'));
+    let courseInput = null;
+    let sectionInput = null;
+    for (const input of inputs) {
+      const region = normalizeText([
+        input.getAttribute?.('aria-label'),
+        input.getAttribute?.('placeholder'),
+        input.getAttribute?.('name'),
+        input.closest?.('label')?.textContent,
+        input.parentElement?.textContent,
+        input.parentElement?.parentElement?.textContent,
+      ].filter(Boolean).join(' '));
+      if (!courseInput && /\bCOURSE CODE\b/.test(region)) courseInput = input;
+      if (!sectionInput && /\bSECTION\b/.test(region) && input !== courseInput) sectionInput = input;
+    }
+    const fallbackInputs = courseInput
+      ? [courseInput, sectionInput].filter(Boolean)
+      : inputs.filter(input => !/\b(SEARCH|FILTER)\b/.test(normalizeText(input.getAttribute?.('placeholder'))));
+    return { courseInput, sectionInput, fallbackInputs };
+  }
+
+  async function ensureSearchPanelOpen() {
+    if (searchInputs().fallbackInputs.length) return;
+    const openSearch = [...(document.querySelectorAll?.('button') || [])]
+      .find(button => visible(button) && /^(OPEN )?(FILTER|FILTER\/SEARCH|SEARCH FILTERS?)$/.test(buttonText(button)));
+    if (openSearch) {
+      openSearch.click();
+      await pause(250);
+    }
+    await waitUntil(() => searchInputs().fallbackInputs.length > 0, {
+      timeout: 10000, description: 'the AMIS course search fields',
+    });
+  }
+
+  function setTextInput(input, value) {
+    if (!input) return;
+    const setter = Object.getOwnPropertyDescriptor(globalThis.HTMLInputElement?.prototype || {}, 'value')?.set;
+    if (setter) setter.call(input, value);
+    else input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  async function filterCourseRows(course) {
+    await ensureSearchPanelOpen();
+    const { courseInput, sectionInput, fallbackInputs } = searchInputs();
+    const codeField = courseInput || fallbackInputs[0];
+    const sectionField = sectionInput || fallbackInputs[1];
+    if (!codeField) throw new Error('Could not locate AMIS Course Code search.');
+    setTextInput(codeField, course.courseCode);
+    if (sectionField && course.lectureSection) setTextInput(sectionField, course.lectureSection);
+    const apply = [...(document.querySelectorAll?.('button') || [])]
+      .find(button => buttonText(button).includes('APPLY FILTER') && visible(button));
+    if (!apply) throw new Error('Could not locate the AMIS Apply Filter button.');
+    apply.click();
+    await pause(600);
+    return waitUntil(() => {
+      const rows = [...(document.querySelectorAll?.('tbody tr') || [])].filter(visible);
+      if (rows.some(row => rowMatchesCourse(row, course))) return rows;
+      if (rows.some(row => /NO (MATCHING )?RECORDS|NO RESULTS/.test(normalizeText(row.textContent)))) return rows;
+      return null;
+    }, { timeout: 20000, description: `search results for ${course.courseCode}` });
+  }
+
+  function rowMatchesCourse(row, course) {
+    const text = normalizeText(row.textContent);
+    if (!text.includes(course.courseCode)) return false;
+    const targets = [course.lectureSection, course.childSection].filter(Boolean);
+    return targets.length > 0 && targets.every(section => text.includes(section));
+  }
+
+  async function addPlannedCourses(state) {
+    const courses = normalizePlannedCourses(state.courses);
+    for (const course of courses) {
+      const rows = await filterCourseRows(course);
+      const candidate = rows.find(row => rowMatchesCourse(row, course));
+      if (!candidate) {
+        throw new Error(`AMIS did not show an offering matching ${course.courseCode} ${course.sections.join(' / ')}.`);
+      }
+      const add = [...(candidate.querySelectorAll?.('a,button') || [])]
+        .find(control => buttonText(control) === 'ADD' && visible(control));
+      if (!add) throw new Error(`Could not locate the Add control for ${course.courseCode}.`);
+      add.click();
+      await waitUntil(() => enrollmentRows().some(row => {
+        const text = normalizeText(row.textContent);
+        return text.includes(course.courseCode) && /\bBOOKMARKED\b/.test(text);
+      }), { timeout: 20000, description: `AMIS to bookmark ${course.courseCode}` });
+      state.completedAdditions = (state.completedAdditions || 0) + 1;
+      await setApplyState({ ...state, status: 'adding', updatedAt: Date.now() });
+      await pause(350);
+    }
+  }
+
+  async function completeApplySchedule(state) {
+    applyRunning = false;
+    await chrome.storage.local.remove(APPLY_STORAGE_KEY);
+    applyState = null;
+    showApplyOverlay(false);
+    showApplyNotice(DONE_MESSAGE);
+    await chrome.storage.local.set({ [APPLY_NOTICE_KEY]: { message: DONE_MESSAGE, error: false, at: Date.now() } });
+  }
+
+  async function failApplySchedule(error, state) {
+    applyRunning = false;
+    const message = error instanceof Error ? error.message : 'Schedule application failed. Check AMIS and try again.';
+    const recoverable = { ...state, active: false, status: 'failed', message, updatedAt: Date.now() };
+    applyState = recoverable;
+    await chrome.storage.local.set({ [APPLY_STORAGE_KEY]: recoverable });
+    showApplyOverlay(false);
+    showApplyNotice(message, true);
+  }
+
+  async function startApplySchedule(rawState) {
+    if (applyRunning) return { ok: false, error: 'Schedule application is already running.' };
+    const courses = normalizePlannedCourses(rawState?.courses);
+    if (!courses.length) return { ok: false, error: 'The planner has no selected courses to apply.' };
+    const state = {
+      ...rawState,
+      courses,
+      active: true,
+      status: 'waiting-for-enrollment',
+      term: Number(rawState?.term) || null,
+      startedAt: rawState?.startedAt || Date.now(),
+    };
+    await setApplyState(state);
+    if (location.origin !== AMIS_ORIGIN) return { ok: false, error: 'Open AMIS to continue applying the schedule.' };
+    if (!/^\/student\/enrollment\/?$/.test(location.pathname)) {
+      location.assign(ENROLLMENT_URL);
+      return { ok: true, navigating: true };
+    }
+    void runApplySchedule(state);
+    return { ok: true, started: true };
+  }
+
+  async function runApplySchedule(state) {
+    if (applyRunning) return;
+    applyRunning = true;
+    let progress = state;
+    showApplyOverlay(true, WAIT_MESSAGE);
+    try {
+      await waitUntil(() => hasEnrollmentSection() &&
+        document.querySelector?.('button') &&
+        document.body?.textContent?.includes('Search Class'), {
+        timeout: 90000, description: 'the AMIS enrollment controls',
+      });
+      const latest = (await chrome.storage.local.get(APPLY_STORAGE_KEY))[APPLY_STORAGE_KEY] || state;
+      progress = latest;
+      await setApplyState({ ...latest, status: 'removing', updatedAt: Date.now() });
+      await removeExistingBookmarks(latest);
+      await addPlannedCourses(latest);
+      await completeApplySchedule(latest);
+    } catch (error) {
+      await failApplySchedule(error, progress);
+    }
+  }
+
+  async function resumeApplySchedule() {
+    const stored = await chrome.storage.local.get([APPLY_STORAGE_KEY, APPLY_NOTICE_KEY]).catch(() => ({}));
+    const state = stored?.[APPLY_STORAGE_KEY];
+    if (state?.active && location.origin === AMIS_ORIGIN && /^\/student\/enrollment\/?$/.test(location.pathname)) {
+      showApplyOverlay(true, WAIT_MESSAGE);
+      void runApplySchedule(state);
+    } else if (stored?.[APPLY_NOTICE_KEY]?.message) {
+      showApplyNotice(stored[APPLY_NOTICE_KEY].message, stored[APPLY_NOTICE_KEY].error);
+    }
+  }
+
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (message?.type !== 'FETCH_INSTRUCTORS') return false;
-    refresh(message.term).then(reply);
-    return true;
+    if (message?.type === 'FETCH_INSTRUCTORS') {
+      refresh(message.term).then(reply);
+      return true;
+    }
+    if (message?.type === 'RESUME_AMIS_APPLY') {
+      resumeApplySchedule().then(() => reply({ ok: true }));
+      return true;
+    }
+    return false;
+  });
+
+  chrome.storage.onChanged?.addListener((changes, areaName) => {
+    if (areaName !== 'local') return;
+    if (changes[APPLY_STORAGE_KEY]) {
+      applyState = changes[APPLY_STORAGE_KEY].newValue || null;
+      const active = Boolean(applyState?.active);
+      showApplyOverlay(active, applyState?.message || WAIT_MESSAGE);
+      if (!active && applyState?.status === 'failed' && applyState.message) showApplyNotice(applyState.message, true);
+    }
+    if (changes[APPLY_NOTICE_KEY]?.newValue?.message) {
+      const notice = changes[APPLY_NOTICE_KEY].newValue;
+      showApplyNotice(notice.message, notice.error);
+    }
   });
 
   setInterval(() => {
@@ -322,6 +766,37 @@
           }
           return;
         }
+        if (payload.type === 'ROOM_TBA_APPLY_AMIS') {
+          const target = payload.payload;
+          const courses = normalizePlannedCourses(target?.courses);
+          if (!courses.length) {
+            showApplyNotice('The planner has no selected courses to apply.', true);
+            return;
+          }
+          const state = {
+            ...target,
+            courses,
+            active: true,
+            status: 'waiting-for-enrollment',
+            startedAt: target?.startedAt || Date.now(),
+          };
+          void chrome.runtime.sendMessage({ type: 'AMIS_APPLY_SCHEDULE', payload: state }).then(result => {
+            if (!result?.ok) {
+              const error = result?.error || 'Could not open AMIS enrollment. Your planner schedule is unchanged.';
+              void chrome.storage.local.set({
+                [APPLY_STORAGE_KEY]: { ...state, active: false, status: 'failed', message: error },
+                [APPLY_NOTICE_KEY]: { message: error, error: true, at: Date.now() },
+              });
+            }
+          }).catch(() => {
+            const error = 'Could not reach the GradeSim extension background. Your planner schedule is unchanged.';
+            void chrome.storage.local.set({
+              [APPLY_STORAGE_KEY]: { ...state, active: false, status: 'failed', message: error },
+              [APPLY_NOTICE_KEY]: { message: error, error: true, at: Date.now() },
+            });
+          });
+          return;
+        }
         if (payload.type === 'ROOM_TBA_PLANNER_CLOSE') {
           dialog.close();
           return;
@@ -346,7 +821,9 @@
     };
 
     window.addEventListener('message', onMessage);
-    dialog.addEventListener('close', () => launcher.focus());
+      dialog.addEventListener('close', () => launcher.focus());
+    dialogControls = [tabGradeSim, tabRoomTba, fallback, close];
+    if (isApplyingLock) showApplyOverlay(true, applyState?.message || WAIT_MESSAGE);
     panel.append(header, status, frames);
     dialog.append(panel);
     root.append(dialog);
@@ -355,4 +832,6 @@
     launcher.disabled = false;
     if (validTerm(currentTerm)) void refresh(currentTerm).then(sendLive);
   });
+
+  void resumeApplySchedule();
 })();
