@@ -4,6 +4,7 @@
   const AMIS_ORIGIN = 'https://amis.uplb.edu.ph';
   const WAIT_MESSAGE = 'Please wait for the program to apply your schedule. Do not close or refresh.';
   const DONE_MESSAGE = 'New schedule application done.';
+  const APPLY_TTL_MS = 2 * 60 * 1000;
   let cache = null;
   let applyState = null;
   let applyNotice = null;
@@ -13,6 +14,20 @@
   let scheduled = false;
   let posted = 0;
   const usable = () => cache && Date.now() - cache.fetchedAt < data.maxAge;
+
+  function isApplyActive(state, now = Date.now()) {
+    if (!state?.active) return false;
+    const startedAt = Number(state.startedAt);
+    return Number.isFinite(startedAt) && now - startedAt < APPLY_TTL_MS;
+  }
+
+  function normalizeApplyState(state) {
+    if (state?.active && !isApplyActive(state)) {
+      Promise.resolve(chrome.storage.local.remove?.('amisApplySchedule')).catch(() => {});
+      return null;
+    }
+    return state || null;
+  }
 
   const normalizeText = value => String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();
 
@@ -97,7 +112,8 @@
   }
 
   function syncLockState() {
-    const locked = Boolean(applyState?.active);
+    applyState = normalizeApplyState(applyState);
+    const locked = isApplyActive(applyState);
     if (locked) {
       for (const ctrl of document.querySelectorAll?.('button, input, select, textarea, a') || []) {
         if (!disabledHostControls.has(ctrl)) {
@@ -250,7 +266,7 @@
       connectViews.add(view);
 
       button.addEventListener('click', async () => {
-        if (applyState?.active) return;
+        if (isApplyActive(applyState)) return;
         view.refreshing = true;
         button.disabled = true; status.textContent = 'Refreshing…';
         try {
@@ -259,12 +275,12 @@
         } catch { status.textContent = 'Reload this page after updating GradeSim.'; }
         finally {
           view.refreshing = false;
-          button.disabled = Boolean(applyState?.active);
+          button.disabled = isApplyActive(applyState);
         }
       });
 
       applyButton.addEventListener('click', () => {
-        if (applyState?.active) return;
+        if (isApplyActive(applyState)) return;
         confirmModal.hidden = false;
         confirmModal.setAttribute('data-open', 'true');
         cancelButton.focus();
@@ -287,7 +303,7 @@
       });
 
       confirmButton.addEventListener('click', async () => {
-        if (applyState?.active) return;
+        if (isApplyActive(applyState)) return;
         confirmModal.hidden = true;
         confirmModal.setAttribute('data-open', 'false');
         const courses = extractPlannedCourses(slot.dataset?.term);
@@ -335,6 +351,7 @@
       posted = cache.fetchedAt;
       window.postMessage({ type: 'ROOM_TBA_LIVE_CLASSES', term: Number(cache.term), classes: cache.classes }, location.origin);
     }
+    syncLockState();
     document.documentElement.dataset.gradesimConnected = 'true';
   }
   const schedule = () => {
@@ -344,13 +361,14 @@
   };
   chrome.storage.local.get(['amisInstructors', 'amisApplySchedule', 'amisApplyNotice']).then(value => {
     cache = value?.amisInstructors;
-    applyState = value?.amisApplySchedule || null;
+    applyState = normalizeApplyState(value?.amisApplySchedule);
     applyNotice = value?.amisApplyNotice || null;
+    syncLockState();
     schedule();
   });
   chrome.storage.onChanged.addListener(changes => {
     if (changes.amisInstructors) cache = changes.amisInstructors.newValue;
-    if (changes.amisApplySchedule) applyState = changes.amisApplySchedule.newValue || null;
+    if (changes.amisApplySchedule) applyState = normalizeApplyState(changes.amisApplySchedule.newValue);
     if (changes.amisApplyNotice) applyNotice = changes.amisApplyNotice.newValue || null;
     if (changes.amisInstructors || changes.amisApplySchedule || changes.amisApplyNotice) {
       syncLockState();

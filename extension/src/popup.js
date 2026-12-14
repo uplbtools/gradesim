@@ -27,10 +27,6 @@ let customCourseStatus = {};
 // Removal exam results for 4.00 grades, removalKey(termId, code) -> pass | fail.
 let removals = {};
 
-const NON_NUMERIC_GRADES = ['S', 'U', 'INC', 'DRP', 'W', 'P', 'DFG'];
-// PE, HK and NSTP aren't in the GWA. A word boundary keeps PEd (Physical
-// Education majors) and similar codes in.
-const NON_GWA_PREFIX = /^(NSTP|HK|PE)\b/i;
 const courseIdOf = course => String(course.id || `${course.courseCode}-${course.termId}`);
 const semKeyOf = course => course.term || `${course.academicYear} - ${course.semester}`;
 
@@ -139,8 +135,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     programSelect.querySelector('option[value=""]')?.remove();
     if (window.gradesData) {
       displayRemaining();
-      const unitsRow = $('gwaStats').querySelector('.stat-row');
-      if (unitsRow) unitsRow.replaceWith(unitsPassedStat(window.gradesData.passedUnits));
+      const unitsRow = $('gwaStats').querySelector('.stat-units') || $('gwaStats').querySelector('.stat-row');
+      if (unitsRow) unitsRow.replaceWith(unitsPassedStat(window.gradesData.courses));
     }
   });
 
@@ -454,21 +450,26 @@ async function loadGradesData() {
     noDataEl.classList.remove('hidden');
   }
   $('exportBtn').classList.toggle('hidden', !noDataEl.classList.contains('hidden'));
-  if (syncError) showSyncError(syncError);
+  showSyncError(syncError || (!noDataEl.classList.contains('hidden') && fetchedAt ? 'no-grades' : null));
 }
 
-function unitsPassedStat(passedUnits) {
+function unitsPassedStat(courses) {
   const program = $('programSelect').value ? getCurrentCurriculum() : null;
-  const programUnits = Number(program?.totalUnitsRequired) || 0;
-  const row = stat('Units passed', programUnits ? `${passedUnits}/${programUnits}` : passedUnits, { variant: 'row' });
-  if (programUnits) {
-    row.classList.add('stat-units');
+  const u = unitsBreakdown(courses || [], program, excludedCourses);
+  const row = stat('Academic units passed', u.academicRequired ? `${u.academic}/${u.academicRequired}` : u.academic, { variant: 'row' });
+  row.classList.add('stat-units');
+  if (u.academicRequired) {
     row.append(h('progress', {
       class: 'units-progress',
-      max: programUnits,
-      value: Math.min(passedUnits, programUnits),
-      'aria-label': `Units passed toward ${program.name}`
-    }, `${passedUnits} of ${programUnits}`));
+      max: u.academicRequired,
+      value: Math.min(u.academic, u.academicRequired),
+      'aria-label': `Academic units passed toward ${program.name}`
+    }, `${u.academic} of ${u.academicRequired}`));
+  }
+  if (u.hk > 0 || u.hkRequired > 0 || u.nstp > 0 || u.nstpRequired > 0) {
+    const hkText = u.hkRequired ? `${u.hk}/${u.hkRequired}` : String(u.hk);
+    const nstpText = u.nstpRequired ? `${u.nstp}/${u.nstpRequired}` : String(u.nstp);
+    row.append(h('p', { class: 'hint non-gwa-units' }, `HK ${hkText} · NSTP ${nstpText} (not in GWA)`));
   }
   return row;
 }
@@ -476,15 +477,62 @@ function unitsPassedStat(passedUnits) {
 function displayGradesData(courses) {
   const { gwa, totalUnits, passedUnits, totalCourses, gradesBySemester, completedCourses, excludedUnits, excludedCount, holds } = calculateGWA(courses, excludedCourses);
 
-  // The main GWA keeps four decimals; every other figure uses two.
-  $('currentGWA').textContent = gwa.toFixed(4);
+  // The main GWAs keep four decimals; every other figure uses two.
   const latestSem = Object.entries(gradesBySemester)
-    .map(([label, list]) => ({ label, gwa: calculateGroupGWA(list).gwa, abs: Math.max(...list.map(c => amisTermToAbs(c.termId) ?? -1)) }))
+    .map(([label, list]) => {
+      const stats = calculateGroupGWA(list);
+      const hasHold = list.some(c => holds.has(String(c.termId)));
+      const status = scholarStatus({ ...stats, hasHold });
+      const stand = simpleStanding('sem', stats.gwa, { units: stats.totalUnits, hasFailOrInc: stats.hasFailOrInc, hasHold });
+      return {
+        label,
+        gwa: stats.gwa,
+        units: stats.totalUnits,
+        status,
+        stand,
+        scholar: status?.label ?? null,
+        abs: Math.max(...list.map(c => amisTermToAbs(c.termId) ?? -1)),
+      };
+    })
     .sort((a, b) => b.abs - a.abs)
     .find(sem => sem.gwa > 0);
-  $('latestSemGwa').replaceChildren(latestSem && stat('Latest sem GWA', latestSem.gwa.toFixed(4), { note: latestSem.label }));
+
+  const latestSemTermEl = $('latestSemTerm');
+  const latestSemValueEl = $('latestSemValue');
+  const latestSemMetaEl = $('latestSemMeta');
+  if (latestSem) {
+    if (latestSemTermEl) latestSemTermEl.textContent = latestSem.label;
+    if (latestSemValueEl) latestSemValueEl.textContent = latestSem.gwa.toFixed(4);
+    if (latestSemMetaEl) {
+      const standingBadge = latestSem.status?.qualified
+        ? honorBadge(latestSem.status.key)
+        : latestSem.status
+          ? badge(latestSem.status.label, { tone: 'neutral' })
+          : badge(latestSem.stand.label, { tone: latestSem.stand.key === 'good' ? 'neutral' : 'warn' });
+      latestSemMetaEl.replaceChildren(...flat([
+        standingBadge,
+        h('span', { class: 'hero-units' }, unitsText(latestSem.units)),
+      ]));
+    }
+  } else {
+    if (latestSemTermEl) latestSemTermEl.textContent = 'No graded sem yet';
+    if (latestSemValueEl) latestSemValueEl.textContent = '--.--';
+    if (latestSemMetaEl) latestSemMetaEl.replaceChildren();
+  }
+
+  $('currentGWA').textContent = gwa > 0 ? gwa.toFixed(4) : '--.--';
+  const overallMetaEl = $('overallMeta');
+  if (overallMetaEl) {
+    const honor = honorFor(gwa, totalUnits);
+    const parts = [];
+    if (totalUnits > 0) parts.push(unitsText(totalUnits));
+    if (honor) parts.push(`${honor.name} track`);
+    overallMetaEl.textContent = parts.join(' · ');
+  }
+
+  $('latestSemGwa').replaceChildren(latestSem && stat('Latest sem GWA', latestSem.gwa.toFixed(4), { note: latestSem.scholar ? `${latestSem.label} · ${latestSem.scholar}` : latestSem.label }));
   $('gwaStats').replaceChildren(...flat([
-    unitsPassedStat(passedUnits),
+    unitsPassedStat(courses),
     excludedCount > 0 && stat('Left out', `${plural(excludedCount, 'course')}, ${unitsText(excludedUnits)}`, { variant: 'row' }),
     syncStatus(fetchedAt, refreshGrades)]));
 
@@ -505,117 +553,33 @@ function displayGradesData(courses) {
   displayWrapped(courses);
 }
 
-// A special problem (190) or thesis (200) is enlisted in parts. The early units get an S,
-// and the final grade then counts for all of them. Returns that grade for the S row, or null.
-function carriedGrade(course, courses) {
-  const code = normalizeCourseCode(course.courseCode);
-  if (String(course.grade || '').toUpperCase().trim() !== 'S' || !/ (190|200[A-Z]?)$/.test(code)) return null;
-  const final = courses.map(c => normalizeCourseCode(c.courseCode) === code ? parseFloat(c.grade) : NaN).findLast(g => g >= 1 && g <= 3);
-  return final ?? null;
-}
-
 function calculateGWA(courses, excludedIds = new Set()) {
-  let totalWeightedGrade = 0;
-  let totalUnits = 0;
-  let passedUnits = 0;
-  let totalCourses = 0;
-  let excludedUnits = 0;
-  let excludedCount = 0;
+  const res = calculateGWARules(courses, excludedIds);
   const gradesBySemester = {};
-  // Terms with a failing or INC grade in HK or NSTP. Those courses stay out of
-  // the GWA, but the scholar lists still need them passed.
-  const holds = new Set();
-  const completedCourses = [];
+  const holds = scholarHolds(courses);
 
   courses.forEach(course => {
     const courseCode = course.courseCode || '';
-    const courseId = courseIdOf(course);
-    const gradeStr = (course.grade || '').toString().toUpperCase().trim();
-
+    if (isNonGwaCode(courseCode)) return;
+    const gradeStr = gradeText(course.grade);
     const semKey = semKeyOf(course);
-
-    // NSTP, HK and PE aren't in the GWA.
-    if (NON_GWA_PREFIX.test(courseCode.trim())) {
-      if (gradeStr === 'INC' || parseFloat(gradeStr) > 3) holds.add(semKey);
-      return;
-    }
-
-    // A 1-unit thesis sem extends the work and adds no credit.
-    const units = course.units === 1 && / 200[A-Z]?$/.test(normalizeCourseCode(courseCode)) ? 0 : course.units || 0;
-    const isNonNumericGrade = NON_NUMERIC_GRADES.includes(gradeStr);
-
-    // Group by semester (for display - includes all courses)
     if (!gradesBySemester[semKey]) {
       gradesBySemester[semKey] = [];
     }
-    gradesBySemester[semKey].push({ ...course, isNonNumeric: isNonNumericGrade });
-
-    const carried = carriedGrade(course, courses);
-
-    // For non-numeric grades, add to completed but don't calculate GWA
-    if (carried == null && isNonNumericGrade) {
-      // S (Satisfactory) counts as passed, U (Unsatisfactory) doesn't
-      if (gradeStr === 'S') {
-        completedCourses.push({
-          code: course.courseCode,
-          title: course.courseTitle,
-          units: units,
-          grade: 'S'
-        });
-      }
-      return;
-    }
-
-    // Skip courses without valid numeric grades
-    const grade = carried ?? parseFloat(course.grade);
-    if (isNaN(grade) || grade < 1.0 || grade > 5.0) {
-      return;
-    }
-
-    if (units === 0) return;
-
-    // Check if user-excluded (for shiftees)
-    if (excludedIds.has(courseId)) {
-      excludedUnits += units;
-      excludedCount++;
-      return;
-    }
-
-    totalWeightedGrade += grade * units;
-    totalUnits += units;
-    totalCourses++;
-
-    // 4.00 and 5.00 count in the GWA but don't complete the course.
-    if (grade <= 3.0) {
-      passedUnits += units;
-      completedCourses.push({
-        code: course.courseCode,
-        title: course.courseTitle,
-        units: units,
-        grade: grade
-      });
-    }
+    gradesBySemester[semKey].push({ ...course, isNonNumeric: NON_NUMERIC_GRADES.includes(gradeStr) });
   });
 
-  const gwa = totalUnits > 0 ? totalWeightedGrade / totalUnits : 0;
-
-  return { gwa, totalUnits, passedUnits, totalCourses, gradesBySemester, completedCourses, excludedUnits, excludedCount, holds };
+  return { ...res, gradesBySemester, holds };
 }
-
-const STANDING = {
-  warning: "Under UPLB's rules on scholastic standing, that gets a warning from your Dean.",
-  probation: 'That puts you on probation next sem, and your Dean may limit your load. Passing more than half your units next sem lifts it.',
-  dropped: "Under UPLB's rules that can drop you from your college. Talk to your College Secretary about readmission.",
-  barred: "Under UPLB's rules that can bar you from readmission. Talk to your College Secretary soon."
-};
 
 function displayHonorStatus(gwa, totalUnits) {
   // Nothing graded yet, or not on any honor track: show nothing.
-  const kind = !totalUnits ? null : gwa <= 1.20 ? 'summa' : gwa <= 1.45 ? 'magna' : gwa <= 1.75 ? 'cum' : null;
+  const honor = honorFor(gwa, totalUnits);
+  const kind = honor ? honor.key : null;
   const light = kind ? lightSems(window.gradesData?.courses || []) : [];
   const standing = standingFor(window.gradesData?.courses || []);
   $('honorStatus').replaceChildren(honorBadge(kind) || '',
-    ...(standing ? [h('p', { class: 'hint' }, `${standing.low} of ${standing.units} units in ${standing.label} got grades below 3.00. ${STANDING[standing.level]}`)] : []),
+    ...(standing ? [h('p', { class: 'hint' }, `${standing.low} of ${standing.units} units in ${standing.label} got grades below 3.00. ${STANDING_MESSAGES[standing.level]}`)] : []),
     ...(light.length ? [h('p', { class: 'hint' }, `${light.map(s => `${s.label} had ${s.units} units`).join(', and ')}. Latin honors need at least 15 units each sem, or the checklist's load when it's lower, unless your college accepted a reason such as health.`)] : []));
 }
 
@@ -677,17 +641,9 @@ function displayGradesList(gradesBySemester, allCourses, holds = new Set()) {
 
   listEl.replaceChildren(...sortedGroups.map((groupKey, i) => {
     const courses = groupedCourses[groupKey];
-    const groupGWA = calculateGroupGWA(courses);
-    if (courses.some(c => holds.has(semKeyOf(c)))) groupGWA.hasFailOrInc = true;
-
-    // Scholar lists need no
-    // 5.00, 4.00 or INC in any course, HK and NSTP included.
-    let scholar = null;
-    if (groupGWA.gwa > 0 && !groupGWA.hasFailOrInc) {
-      if (groupGWA.gwa <= 1.45) scholar = 'university';
-      else if (groupGWA.gwa <= 1.75) scholar = 'college';
-      else if (groupGWA.gwa <= 2.0) scholar = 'honor';
-    }
+    const groupStats = calculateGroupGWA(courses);
+    const hasHold = courses.some(c => holds.has(String(c.termId)));
+    const status = scholarStatus({ ...groupStats, hasHold });
 
     return h('details', {
       class: 'semester-group list-card',
@@ -698,8 +654,9 @@ function displayGradesList(gradesBySemester, allCourses, holds = new Set()) {
         icon('chevron'),
         h('h3', { class: 'group-title' }, groupKey),
         h('span', { class: 'group-gwa-info' },
-          h('span', { class: 'group-gwa' }, groupGWA.gwa > 0 ? `GWA ${groupGWA.gwa.toFixed(4)}` : 'No GWA yet'),
-          honorBadge(scholar))),
+          h('span', { class: 'group-gwa' }, groupStats.gwa > 0 ? `GWA ${groupStats.gwa.toFixed(4)}` : 'No GWA yet'),
+          status && status.qualified ? honorBadge(status.key) : null,
+          status && !status.qualified ? h('span', { class: 'hint' }, status.label) : null)),
       courses.map(course => {
         const courseId = courseIdOf(course);
         const isExcluded = excludedCourses.has(courseId);
@@ -729,27 +686,7 @@ function displayGradesList(gradesBySemester, allCourses, holds = new Set()) {
 
 // Calculate GWA for a specific group of courses (semester or year)
 function calculateGroupGWA(courses) {
-  let totalWeightedGrade = 0;
-  let totalUnits = 0;
-  let hasFailOrInc = false;
-
-  courses.forEach(course => {
-    if (excludedCourses.has(courseIdOf(course))) return;
-
-    if ((course.grade || '').toString().toUpperCase().trim() === 'INC') hasFailOrInc = true;
-    const grade = parseFloat(course.grade);
-    if (isNaN(grade) || grade < 1.0 || grade > 5.0) return;
-    if (grade > 3.0) hasFailOrInc = true;
-
-    const units = course.units || 0;
-    if (units === 0) return;
-
-    totalWeightedGrade += grade * units;
-    totalUnits += units;
-  });
-
-  const gwa = totalUnits > 0 ? totalWeightedGrade / totalUnits : 0;
-  return { gwa, totalUnits, hasFailOrInc };
+  return groupGWA(courses, excludedCourses);
 }
 
 function option(value, text) {
@@ -854,8 +791,7 @@ function displayRemaining() {
 // honor badge follows the honors GWA and the card says what it left out.
 function displayHonorsGwa(surplus, allCourses) {
   if (!surplus.length) return;
-  const skip = new Set(surplus.map(r => removalKey(r.termId, r.code)));
-  const { gwa, totalUnits } = calculateGWA(allCourses.filter(c => !skip.has(removalKey(c.termId, c.courseCode))), excludedCourses);
+  const { gwa, totalUnits } = calculateHonorsGWA(allCourses, surplus, excludedCourses);
   window.honorsData = { gwa, totalUnits };
   displayHonorStatus(gwa, totalUnits);
   $('honorsGwa').replaceChildren(
@@ -1005,8 +941,8 @@ function tryGradesFold(g, left) {
       n++;
     });
     if (!n) { result.replaceChildren(h('span', { class: 'hint' }, 'Pick a grade for any course and see your GWA.')); return; }
-    const honor = LATIN_HONORS.find(([, cut]) => sum / units <= cut + 1e-9);
-    result.replaceChildren('Your GWA would be ', h('strong', {}, (sum / units).toFixed(4)), honor ? `, ${honor[0].toLowerCase()}.` : ', no Latin honor.', ' ',
+    const honor = honorFor(sum / units, units);
+    result.replaceChildren('Your GWA would be ', h('strong', {}, (sum / units).toFixed(4)), honor ? `, ${honor.name.toLowerCase()}.` : ', no Latin honor.', ' ',
       h('span', { class: 'hint' }, `${n} of ${rows.length} courses have a grade.`));
   };
   show();
@@ -1083,36 +1019,32 @@ async function loadWrappedPhoto(e) {
 }
 
 function generateWrappedData(courses) {
+  const overall = calculateGWARules(courses, excludedCourses);
   const distinct = new Set();
   const distribution = {};
   const retakes = {};
   const sems = new Map();
-  let fails = 0, weighted = 0, units = 0, coursesCount = 0, passedUnits = 0, best = null, worst = null;
+  let fails = 0, best = null, worst = null;
 
   courses.forEach(course => {
     const code = (course.courseCode || '').trim();
     // Same rules as the GWA: no PE, HK or NSTP, and nothing the user left out.
-    if (NON_GWA_PREFIX.test(code) || excludedCourses.has(courseIdOf(course))) return;
-    const gradeStr = (course.grade || '').toString().toUpperCase().trim();
+    if (isNonGwaCode(code) || excludedCourses.has(courseIdOf(course))) return;
+    const gradeStr = gradeText(course.grade);
     distinct.add(gradeStr);
     if (NON_NUMERIC_GRADES.includes(gradeStr)) return;
-    const g = parseFloat(course.grade);
+    const g = numericGrade(course.grade);
     const u = course.units || 0;
-    if (isNaN(g) || g < 1 || g > 5 || !u) return;
+    if (g == null || !u) return;
     const name = course.term || `${course.academicYear} - ${course.semester}`;
-    const s = sems.get(name) || { w: 0, u: 0, abs: amisTermToAbs(course.termId) ?? 0 };
-    s.w += g * u;
-    s.u += u;
+    const s = sems.get(name) || { courses: [], abs: amisTermToAbs(course.termId) ?? 0 };
+    s.courses.push(course);
     sems.set(name, s);
     distribution[g.toFixed(2)] = (distribution[g.toFixed(2)] || 0) + 1;
     retakes[code.toUpperCase()] = (retakes[code.toUpperCase()] || 0) + 1;
     if (g === 5) fails++;
     if (!best || g < best.grade) best = { code, grade: g };
     if (g < 5 && (!worst || g > worst.grade)) worst = { code, grade: g };
-    weighted += g * u;
-    units += u;
-    coursesCount++;
-    if (g <= 3) passedUnits += u;
   });
 
   let mostRetaken = null;
@@ -1120,16 +1052,16 @@ function generateWrappedData(courses) {
     if (count > 1 && (!mostRetaken || count > mostRetaken.count)) mostRetaken = { code, count };
   });
 
-  const semList = Array.from(sems, ([name, s]) => ({ name, gwa: s.w / s.u, abs: s.abs })).sort((a, b) => a.abs - b.abs);
+  const semList = Array.from(sems, ([name, s]) => ({ name, gwa: groupGWA(s.courses, excludedCourses).gwa, abs: s.abs })).sort((a, b) => a.abs - b.abs);
   let comeback = null;
   semList.forEach((s, i) => {
     const up = i ? semList[i - 1].gwa - s.gwa : 0;
     if (up >= 0.1 && (!comeback || up > comeback.up)) comeback = { sem: s, up };
   });
   return {
-    gwa: units ? weighted / units : 0,
-    totalUnits: units, totalCourses: coursesCount,
-    passedUnits, distinct, numericKinds: Object.keys(distribution).length, fails, best, worst, mostRetaken,
+    gwa: overall.gwa,
+    totalUnits: overall.totalUnits, totalCourses: overall.totalCourses,
+    passedUnits: overall.passedUnits, distinct, numericKinds: Object.keys(distribution).length, fails, best, worst, mostRetaken,
     semList, comeback,
     bestSem: semList.reduce((a, s) => (!a || s.gwa < a.gwa ? s : a), null),
     worstSem: semList.reduce((a, s) => (!a || s.gwa > a.gwa ? s : a), null),
@@ -1149,40 +1081,16 @@ function generateWrappedPanels(data, courses, pick) {
   ];
 }
 
-function simpleStanding(mode, gwa, opts = {}) {
-  if (mode === 'sem') {
-    if (gwa <= 1.45) return { label: 'University Scholar', filled: 5, highlighted: true };
-    if (gwa <= 1.75) return { label: 'College Scholar', filled: 4, highlighted: true };
-    if (gwa <= 2.0) return { label: 'Honor Roll', filled: 3, highlighted: true };
-    return gwa <= 3 ? { label: 'Good Standing', filled: 2, highlighted: false } : { label: 'Needs Improvement', filled: 1, highlighted: false };
-  }
-  if ((opts.units ?? 1) > 0 && gwa > 0) {
-    if (gwa <= 1.20) return { label: 'Summa cum laude track', filled: 5, highlighted: true };
-    if (gwa <= 1.45) return { label: 'Magna cum laude track', filled: 4, highlighted: true };
-    if (gwa <= 1.75) return { label: 'Cum laude track', filled: 3, highlighted: true };
-  }
-  return gwa <= 3.0 ? { label: 'Good standing', filled: 2, highlighted: false } : { label: 'Keep going', filled: 1, highlighted: false };
-}
-
 function generateThisSemPanel(data, courses, pick = data.semList.length - 1) {
   if (!data.semList.length) return null;
   const n = Math.min(pick, data.semList.length - 1) + 1;
   const sem = data.semList[n - 1];
   const inSem = courses.filter(c => semKeyOf(c) === sem.name);
-  const taken = inSem.filter(c => !NON_GWA_PREFIX.test((c.courseCode || '').trim()));
-  const group = calculateGroupGWA(taken);
-  const held = inSem.some(c => NON_GWA_PREFIX.test((c.courseCode || '').trim()) && ((c.grade || '').toString().toUpperCase().trim() === 'INC' || parseFloat(c.grade) > 3));
-  const scholar = !held && !group.hasFailOrInc && group.totalUnits > 0
-    ? (group.gwa <= 1.45 ? 'University Scholar' : group.gwa <= 1.75 ? 'College Scholar' : group.gwa <= 2.0 ? 'Honor Roll' : null) : null;
-  const stand = simpleStanding('sem', sem.gwa, { scholar, units: group.totalUnits });
-  const semCourses = taken.filter(c => {
-    if (excludedCourses.has(courseIdOf(c))) return false;
-    const gs = (c.grade || '').toString().toUpperCase().trim();
-    if (NON_NUMERIC_GRADES.includes(gs)) return false;
-    const g = parseFloat(c.grade);
-    return !isNaN(g) && g >= 1 && g <= 5 && (c.units || 0) > 0;
-  }).length;
-  const g = sem.gwa;
+  const group = calculateGroupGWA(inSem);
+  const hasHold = scholarHolds(courses).has(String(inSem[0]?.termId ?? ''));
+  const scholar = scholarFor({ ...group, hasHold });
+  const stand = simpleStanding('sem', group.gwa, { units: group.totalUnits, hasFailOrInc: group.hasFailOrInc, hasHold });
+  const g = group.gwa;
   const title = scholar || (g <= 1.75 ? 'Uno-heavy sem'
     : g <= 2.0 ? 'Solid sem'
     : g <= 2.5 ? 'Steady sem'
@@ -1190,7 +1098,7 @@ function generateThisSemPanel(data, courses, pick = data.semList.length - 1) {
     : 'Bawi next sem');
   return {
     emoji: '🍓', title, value: g.toFixed(4), subtitle: sem.name, message: '',
-    units: group.totalUnits, courses: semCourses,
+    units: group.totalUnits, courses: group.creditedCourses,
     standing: stand.label, filled: stand.filled, highlighted: stand.highlighted, frame: 'sem',
   };
 }
@@ -1198,17 +1106,18 @@ function generateThisSemPanel(data, courses, pick = data.semList.length - 1) {
 function generateGWAPanel(data) {
   const gwa = data.gwa;
   const stand = gwa > 0 ? simpleStanding('overall', gwa, { units: data.totalUnits }) : null;
-  const tiers = [
-    [0, '📚', 'No grades yet', "Freshie ka ba? Or di pa nag-uupload ng grades si registrar. Either way, good luck this sem."],
-    [1.20, '🏆', 'Summa material', "Grabe naman 'to. Penge tips naman. Seryoso, pano mo nagagawa 'yan habang may social life?"],
-    [1.45, '⭐', 'Magna tingz', 'Consistent high grades. Ikaw yung type na maayos notes tapos hinahanap ka ng groupmates pag may exam.'],
-    [1.75, '🎯', 'Cum laude szn', 'Solid GWA. Di ka nag-slack off pero di rin naman nagpaka-robot. Balance talaga.'],
-    [2.00, '🌟', 'Honor roll', 'Pasok sa honors. May hirap-hirap pero kinaya mo naman. Proud of u.'],
-    [2.50, '💪', 'Pasang-alam', 'Passing is passing. May mga sem na mabigat talaga, wag ka maguilty. Nasa UP ka pa rin.'],
-    [3.00, '🎮', 'Survival mode', 'Nandito ka pa, that counts. Minsan ganyan talaga UP. Basta graduate, panalo.'],
-    [Infinity, '🌱', 'Comeback arc', "Mababa man ngayon, pwede pa 'yan i-improve. Marami nang naka-recover from this. Kaya mo 'yan."],
-  ];
-  const [, emoji, title, message] = gwa === 0 ? tiers[0] : tiers.slice(1).find(t => gwa <= t[0]);
+  const honor = honorFor(gwa, data.totalUnits);
+  const pick = () => {
+    if (gwa === 0) return ['📚', 'No grades yet', "Freshie ka ba? Or di pa nag-uupload ng grades si registrar. Either way, good luck this sem."];
+    if (honor?.key === 'summa') return ['🏆', 'Summa material', "Grabe naman 'to. Penge tips naman. Seryoso, pano mo nagagawa 'yan habang may social life?"];
+    if (honor?.key === 'magna') return ['⭐', 'Magna tingz', 'Consistent high grades. Ikaw yung type na maayos notes tapos hinahanap ka ng groupmates pag may exam.'];
+    if (honor?.key === 'cum') return ['🎯', 'Cum laude szn', 'Solid GWA. Di ka nag-slack off pero di rin naman nagpaka-robot. Balance talaga.'];
+    if (gwa <= 2.0) return ['🌟', 'Honor roll', 'Pasok sa honors. May hirap-hirap pero kinaya mo naman. Proud of u.'];
+    if (gwa <= 2.5) return ['💪', 'Pasang-alam', 'Passing is passing. May mga sem na mabigat talaga, wag ka maguilty. Nasa UP ka pa rin.'];
+    if (gwa <= 3.0) return ['🎮', 'Survival mode', 'Nandito ka pa, that counts. Minsan ganyan talaga UP. Basta graduate, panalo.'];
+    return ['🌱', 'Comeback arc', "Mababa man ngayon, pwede pa 'yan i-improve. Marami nang naka-recover from this. Kaya mo 'yan."];
+  };
+  const [emoji, title, message] = pick();
   return {
     emoji, title, value: gwa > 0 ? gwa.toFixed(4) : '--', subtitle: 'My Elbi GWA', message,
     units: data.totalUnits, courses: data.totalCourses,
@@ -1950,21 +1859,9 @@ function updateSimpleCardUI(gradesBySemester, holds) {
   simpleCardTerms = Object.entries(gradesBySemester).map(([label, list]) => {
     const g = calculateGroupGWA(list);
     if (!(g.gwa > 0)) return null;
-    if (list.some(c => holds.has(semKeyOf(c)))) g.hasFailOrInc = true;
-    let scholar = null;
-    if (!g.hasFailOrInc) {
-      if (g.gwa <= 1.45) scholar = 'University Scholar';
-      else if (g.gwa <= 1.75) scholar = 'College Scholar';
-      else if (g.gwa <= 2.0) scholar = 'Honor Roll';
-    }
-    const coursesCount = list.filter(c => {
-      if (excludedCourses.has(courseIdOf(c)) || NON_GWA_PREFIX.test((c.courseCode || '').trim())) return false;
-      const gs = (c.grade || '').toString().toUpperCase().trim();
-      if (NON_NUMERIC_GRADES.includes(gs)) return false;
-      const num = parseFloat(c.grade);
-      return !isNaN(num) && num >= 1 && num <= 5 && (c.units || 0) > 0;
-    }).length;
-    return { key: label, label, gwa: g.gwa, units: g.totalUnits, courses: coursesCount, scholar, abs: Math.max(...list.map(c => amisTermToAbs(c.termId) ?? 0)) };
+    const hasHold = list.some(c => holds.has(String(c.termId)));
+    const scholar = scholarFor({ ...g, hasHold });
+    return { key: label, label, gwa: g.gwa, units: g.totalUnits, courses: g.creditedCourses, hasFailOrInc: g.hasFailOrInc, hasHold, scholar, abs: Math.max(...list.map(c => amisTermToAbs(c.termId) ?? 0)) };
   }).filter(Boolean).sort((a, b) => b.abs - a.abs);
 
   $('simpleCardScope').replaceChildren(
@@ -1973,7 +1870,7 @@ function updateSimpleCardUI(gradesBySemester, holds) {
     ...simpleCardTerms.map(t => h('option', { value: t.key }, t.label))
   );
   $('simpleCardScope').value = prev === 'overall' || simpleCardTerms.some(t => t.key === prev) ? prev : 'latest';
-  if (!$('simpleCardPanel').dataset.initialized) { $('simpleCardPanel').hidden = false; $('simpleCardPanel').dataset.initialized = 'true'; $('shareGwaBtn').setAttribute('aria-expanded', 'true'); }
+  if (!$('simpleCardPanel').dataset.initialized) { $('simpleCardPanel').hidden = true; $('simpleCardPanel').dataset.initialized = 'true'; }
   if (!$('simpleCardPanel').hidden) renderSimpleCardPanel();
 }
 
@@ -1987,7 +1884,7 @@ function currentSimpleCardData() {
   const scope = $('simpleCardScope').value || 'overall';
   const term = scope === 'latest' ? simpleCardTerms[0] : simpleCardTerms.find(t => t.key === scope);
   if (term) {
-    const stand = simpleStanding('sem', term.gwa, { scholar: term.scholar, units: term.units });
+    const stand = simpleStanding('sem', term.gwa, { units: term.units, hasFailOrInc: term.hasFailOrInc, hasHold: term.hasHold });
     return {
       mode: 'sem', gwa: term.gwa.toFixed(4), show, termLabel: term.label,
       standing: stand.label, filled: stand.filled, highlighted: stand.highlighted,
@@ -2022,25 +1919,55 @@ function drawHomeGwaCard(canvas, data) {
 
 /* ---------- Grade refresh, backup and clear data (platform) ---------- */
 
-const SYNC_ERRORS = {
-  'not-logged-in': 'Log in to AMIS, then press Refresh.',
-  'amis-error': "AMIS didn't answer. Check that AMIS opens in a tab, then press Refresh.",
-  'no-tab': 'Open AMIS in a tab first.',
-  'no-answer': 'Reload your AMIS tab once, then press Refresh.',
+const SYNC_ERROR_STATES = {
+  'not-logged-in': {
+    title: 'Signed out of AMIS',
+    emptyHint: 'Log in to AMIS in a tab, then press Refresh.',
+    banner: 'Signed out of AMIS. Showing your last saved grades — log in to AMIS, then press Refresh.',
+    openAmis: true,
+  },
+  'amis-error': {
+    title: "AMIS couldn't be reached",
+    emptyHint: "AMIS didn't answer or returned an error. Check that AMIS loads in a tab, then press Refresh.",
+    banner: "AMIS didn't answer. Showing your last saved grades — try Refresh again shortly.",
+    openAmis: false,
+  },
+  'no-tab': {
+    title: 'No AMIS tab open',
+    emptyHint: 'Open amis.uplb.edu.ph in a tab and log in, then press Refresh.',
+    banner: 'No AMIS tab open. Showing your last saved grades — open AMIS, then press Refresh.',
+    openAmis: true,
+  },
+  'no-answer': {
+    title: 'AMIS tab needs a reload',
+    emptyHint: 'Reload your AMIS tab once so GradeSim can connect, then press Refresh.',
+    banner: 'Reload your AMIS tab once, then press Refresh. Showing your last saved grades.',
+    openAmis: false,
+  },
+  'no-grades': {
+    title: 'No grades on AMIS yet',
+    emptyHint: 'AMIS responded, but no posted grades were found yet. Check back once grades are uploaded.',
+    banner: 'AMIS reported no posted grades yet. Showing your last saved grades.',
+    openAmis: false,
+  },
 };
 
 // Show a refresh problem, or clear it with null. With no grades yet it goes in the empty card.
 let syncError = null;
+let isRefreshing = false;
 function showSyncError(code) {
   syncError = code;
+  const info = code ? SYNC_ERROR_STATES[code] : null;
   if (!$('noData').classList.contains('hidden')) {
-    $('noDataHint').textContent = SYNC_ERRORS[code] || 'Log in to AMIS in a tab, then press Refresh.';
+    const titleEl = $('noDataTitle');
+    if (titleEl) titleEl.textContent = info ? info.title : 'No grades yet';
+    $('noDataHint').textContent = info ? info.emptyHint : 'Log in to AMIS in a tab, then press Refresh.';
     $('syncNotice').replaceChildren();
     return;
   }
-  showNotice($('syncNotice'), SYNC_ERRORS[code] && {
-    tone: 'warn', icon: 'alert', body: SYNC_ERRORS[code],
-    action: (code === 'no-tab' || code === 'not-logged-in') && button({
+  showNotice($('syncNotice'), info && {
+    tone: 'warn', icon: 'alert', body: info.banner,
+    action: info.openAmis && button({
       variant: 'text', text: 'Open AMIS', icon: 'external',
       onclick: () => chrome.tabs.create({ url: 'https://amis.uplb.edu.ph/' }),
     }),
@@ -2050,8 +1977,16 @@ function showSyncError(code) {
 // Asks the open AMIS tab to fetch grades now. content.js answers with
 // { ok, lastError, fetchedAt } and writes them to storage.
 async function refreshGrades() {
-  const btns = document.querySelectorAll('#refreshBtn, .refresh-btn');
-  btns.forEach(b => { b.disabled = true; });
+  if (isRefreshing) return;
+  isRefreshing = true;
+  const setBusy = busy => {
+    document.querySelectorAll('#refreshBtn, .refresh-btn').forEach(b => {
+      b.disabled = busy;
+      if (busy) b.setAttribute('aria-busy', 'true');
+      else b.removeAttribute('aria-busy');
+    });
+  };
+  setBusy(true);
   try {
     const [tab] = await chrome.tabs.query({ url: 'https://amis.uplb.edu.ph/*' });
     if (!tab) { showSyncError('no-tab'); return; }
@@ -2067,7 +2002,8 @@ async function refreshGrades() {
     showSyncError(null);
     await loadGradesData();
   } finally {
-    btns.forEach(b => { b.disabled = false; });
+    isRefreshing = false;
+    setBusy(false);
   }
 }
 

@@ -1,7 +1,18 @@
 // requirements.js - what a student has passed and what is left, shared by the
 // popup What if tab and the planner so both count the same courses.
 // Uses getPlannerCourses, isGECourse, isNonGwaCourseCode and
-// normalizeCourseCode from curriculum.js and enrichCourses from scheduler.js.
+// normalizeCourseCode from curriculum.js, enrichCourses from scheduler.js,
+// and academic rules from rules.js.
+
+const _rules = typeof module !== 'undefined' && module.exports ? require('./rules.js') : null;
+const _lightSems = typeof lightSems === 'function' ? lightSems : _rules?.lightSems;
+const _standingFor = typeof standingFor === 'function' ? standingFor : _rules?.standingFor;
+const _scholasticStanding = typeof scholasticStanding === 'function' ? scholasticStanding : _rules?.scholasticStanding;
+const _semesterScholar = typeof scholarFor === 'function' ? scholarFor : _rules?.scholarFor;
+const _scholarStatus = typeof scholarStatus === 'function' ? scholarStatus : _rules?.scholarStatus;
+const _honorFor = typeof honorFor === 'function' ? honorFor : _rules?.honorFor;
+const _unitsBreakdown = typeof unitsBreakdown === 'function' ? unitsBreakdown : _rules?.unitsBreakdown;
+const _simpleStanding = typeof simpleStanding === 'function' ? simpleStanding : _rules?.simpleStanding;
 
 // One AMIS grade as passed, failed, nograde, or other (INC, DRP, 4.00).
 function gradeResult(raw) {
@@ -195,45 +206,26 @@ function gwaOutlook(gwa, units, left, target) {
   return { status, required, ceiling, bestHonor };
 }
 
-// Regular sems before the latest one with under 15 academic units, which
-// Latin honors don't allow.
-function lightSems(courses) {
-  const sems = new Map();
-  courses.forEach(c => {
-    const abs = amisTermToAbs(c.termId);
-    const grade = (c.grade || '').toString().toUpperCase().trim();
-    if (abs == null || abs % 3 === 2 || /^(NSTP|HK|PE)\b/i.test((c.courseCode || '').trim()) || ['DRP', 'W'].includes(grade)) return;
-    const sem = sems.get(abs) || { label: c.term, abs, units: 0 };
-    sem.units += c.units || 0;
-    sems.set(abs, sem);
-  });
-  return [...sems.values()].sort((a, b) => a.abs - b.abs).slice(0, -1).filter(s => s.units < 15);
-}
-
-// Scholastic standing after the latest regular sem, from the share of academic
-// units with final grades below 3 (UPLB Academic Catalogue, Scholastic
-// Standing). Midyears, a 4.00 still open for removal, and INC, DRP and W are
-// left out.
-function standingFor(courses) {
-  const sems = new Map();
-  courses.forEach(c => {
-    const abs = amisTermToAbs(c.termId);
-    const n = parseFloat(c.grade);
-    if (abs == null || abs % 3 === 2 || /^(NSTP|HK|PE)\b/i.test((c.courseCode || '').trim()) || isNaN(n) || n === 4) return;
-    const sem = sems.get(abs) || { label: c.term, abs, units: 0, low: 0 };
-    sem.units += c.units || 0;
-    if (n > 3) sem.low += c.units || 0;
-    sems.set(abs, sem);
-  });
-  const [last, prev] = [...sems.values()].filter(s => s.units > 0).sort((a, b) => b.abs - a.abs);
-  if (!last) return null;
-  const share = s => s.low / s.units;
-  const onProbation = prev && share(prev) >= 0.5 && share(prev) <= 0.75;
-  const p = share(last);
-  const level = p === 1 ? 'barred' : p > 0.75 || (onProbation && p >= 0.5) ? 'dropped' : p >= 0.5 ? 'probation' : p >= 0.25 ? 'warning' : null;
-  return level ? { ...last, level } : null;
-}
-
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { gradeResult, amisTermToAbs, lightSems, standingFor, removalKey, applyRemovals, amisCourses, plannerCourseList, fillRequirementSlots, surplusElectives, remainingRequirements, gwaOutlook, LATIN_HONORS };
+  module.exports = {
+    semesterScholar: _semesterScholar,
+    scholarStatus: _scholarStatus,
+    honorFor: _honorFor,
+    scholasticStanding: _scholasticStanding,
+    unitsBreakdown: _unitsBreakdown,
+    simpleStanding: _simpleStanding,
+    gradeResult,
+    amisTermToAbs,
+    lightSems: _lightSems,
+    standingFor: _standingFor,
+    removalKey,
+    applyRemovals,
+    amisCourses,
+    plannerCourseList,
+    fillRequirementSlots,
+    surplusElectives,
+    remainingRequirements,
+    gwaOutlook,
+    LATIN_HONORS,
+  };
 }
