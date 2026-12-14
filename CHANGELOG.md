@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0 (2026-12-13)
+
+- Apply a planned schedule to AMIS after confirmation, with a blocking progress overlay and safe course removal/addition.
+
 ## 2.2.9 (2026-12-11)
 
 - BS Agriculture, BS Human Ecology, BA Communication Arts, BS Agricultural Biotechnology, BS Agricultural and Biosystems Engineering, BS Electrical Engineering and BS Forestry now list all their majors, streams and specializations, with a Major picker under the program selector and auto-detection from your AMIS grades.

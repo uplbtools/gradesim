@@ -95,7 +95,7 @@ fieldset {
   display: none;
 }
 
-/* Buttons, after the uplbtools.me .btn rules */
+/* Buttons, after the uplb.tools .btn rules */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -378,7 +378,13 @@ fieldset {
 }
 
 .sync-status.stale {
-  color: var(--body);
+  color: var(--warn);
+}
+
+.sync-status .btn-text:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  text-decoration: none;
 }
 
 .sync-status .btn-text {
@@ -792,47 +798,106 @@ select {
 
 /* GWA */
 .gwa-section {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+  padding: 14px 16px;
+}
+
+.gwa-hero-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .gwa-section h2 {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.gwa-hero-term {
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-align: right;
+}
+
+.gwa-hero-main {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 4px;
+}
+
+.gwa-hero-value {
   font-family: var(--font-display);
-  font-size: 1.6rem;
+  font-size: 2.1rem;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.05;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.gwa-hero-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hero-units {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gwa-secondary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.gwa-secondary-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--body);
+}
+
+.gwa-secondary-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.gwa-secondary-value {
+  font-size: 1.15rem;
+  font-weight: 700;
   color: var(--ink);
+}
+
+.gwa-secondary-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 .gwa-value {
   font-variant-numeric: tabular-nums;
 }
 
-.latest-sem-gwa .stat-block {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: 2px 12px;
-  margin-top: 8px;
-  padding: 8px 12px;
-  background: var(--brand-tint);
-  border-color: var(--brand-line);
-}
-
-.latest-sem-gwa .stat-value {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  color: var(--brand);
-}
-
-.latest-sem-gwa .stat-note {
-  grid-column: 1;
-}
-
 .gwa-section .disclaimer {
-  margin: 4px 0 0;
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
 }
 
 .whatif-now:empty {
@@ -860,7 +925,6 @@ select {
 }
 
 /* First run: only the program picker until one is chosen (#82). */
-body.needs-program .gwa-section,
 body.needs-program .content-column {
   display: none;
 }
@@ -1570,3 +1634,12 @@ body.tab-mode #openTabBtn {
     height: 44px;
   }
 }
+
+.app-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0 8px; }
+.app-links a { display: flex; min-height: 40px; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elevated); font-weight: 600; text-decoration: none; }
+.app-links a:hover { background: var(--brand-tint); border-color: var(--brand-line); }
+.popup-tools > summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
+.gwa-section #honorsNeed, .gwa-section #honorStatus, .gwa-section #honorsGwa, .gwa-section .stat-units { display: none; }
+
+.family { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
+.family img { object-fit: contain; }

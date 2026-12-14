@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Elbi GradeSim",
-  "version": "2.2.0",
+  "name": "Elbi GradeSim for UPLB AMIS",
+  "version": "2.3.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "elbigradesim@stimmie.dev",
@@ -16,7 +16,7 @@
       "strict_min_version": "120.0"
     }
   },
-  "description": "Calculate your UPLB GWA from AMIS, check Latin honors standing and plan courses. Grades stay in your browser.",
+  "description": "Bring your AMIS grades and classes to Elbi GradeSim and Room TBA. Your data stays in your browser.",
   "permissions": [
     "storage"
   ],
