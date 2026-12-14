@@ -6,6 +6,7 @@
   const ENROLLMENT_URL = 'https://amis.uplb.edu.ph/student/enrollment';
   const APPLY_STORAGE_KEY = 'amisApplySchedule';
   const APPLY_NOTICE_KEY = 'amisApplyNotice';
+  const APPLY_TTL_MS = 2 * 60 * 1000;
   const WAIT_MESSAGE = 'Please wait for the program to apply your schedule. Do not close or refresh.';
   const DONE_MESSAGE = 'New schedule application done.';
   const LAST_TAB_KEY = 'amisPlannerTab';
@@ -13,8 +14,23 @@
   const data = globalThis.GradeSimAmis;
   let pending = null;
   let live = null;
-  void chrome.storage.local.remove('amisInstructors');
   let previousToken = localStorage.getItem('auth._token.local');
+
+  function isApplyActive(state, now = Date.now()) {
+    if (!state?.active) return false;
+    const startedAt = Number(state.startedAt);
+    return Number.isFinite(startedAt) && now - startedAt < APPLY_TTL_MS;
+  }
+
+  async function clearStaleApplyState(state) {
+    if (state?.active && !isApplyActive(state)) {
+      applyState = null;
+      showApplyOverlay(false);
+      await Promise.resolve(chrome.storage.local.remove?.(APPLY_STORAGE_KEY)).catch(() => {});
+      return null;
+    }
+    return state || null;
+  }
 
   async function get(path) {
     const token = localStorage.getItem('auth._token.local');
@@ -24,7 +40,6 @@
     if (session) headers['X-Session-Id'] = session;
     const response = await fetch(`${BASE}${path}`, { headers, credentials: 'include', signal: AbortSignal.timeout(30000) });
     if (response.status === 401 || response.status === 403) {
-      await chrome.storage.local.remove('amisInstructors');
       throw new Error('Log in to AMIS, then try again.');
     }
     if (!response.ok) throw new Error('AMIS couldn’t load the classes. Try again.');
@@ -33,7 +48,6 @@
 
   async function fetchInstructors(term) {
     const token = localStorage.getItem('auth._token.local');
-    await chrome.storage.local.remove('amisInstructors');
     const names = Object.create(null);
     const classes = [];
     for (let page = 1; ; page++) {
@@ -472,8 +486,9 @@
 
   async function resumeApplySchedule() {
     const stored = await chrome.storage.local.get([APPLY_STORAGE_KEY, APPLY_NOTICE_KEY]).catch(() => ({}));
-    const state = stored?.[APPLY_STORAGE_KEY];
-    if (state?.active && location.origin === AMIS_ORIGIN && /^\/student\/enrollment\/?$/.test(location.pathname)) {
+    const state = await clearStaleApplyState(stored?.[APPLY_STORAGE_KEY]);
+    applyState = state;
+    if (isApplyActive(state) && location.origin === AMIS_ORIGIN && /^\/student\/enrollment\/?$/.test(location.pathname)) {
       showApplyOverlay(true, WAIT_MESSAGE);
       void runApplySchedule(state);
     } else if (stored?.[APPLY_NOTICE_KEY]?.message) {
@@ -496,10 +511,15 @@
   chrome.storage.onChanged?.addListener((changes, areaName) => {
     if (areaName !== 'local') return;
     if (changes[APPLY_STORAGE_KEY]) {
-      applyState = changes[APPLY_STORAGE_KEY].newValue || null;
-      const active = Boolean(applyState?.active);
-      showApplyOverlay(active, applyState?.message || WAIT_MESSAGE);
-      if (!active && applyState?.status === 'failed' && applyState.message) showApplyNotice(applyState.message, true);
+      const incoming = changes[APPLY_STORAGE_KEY].newValue || null;
+      if (incoming?.active && !isApplyActive(incoming)) {
+        void clearStaleApplyState(incoming);
+      } else {
+        applyState = incoming;
+        const active = isApplyActive(applyState);
+        showApplyOverlay(active, applyState?.message || WAIT_MESSAGE);
+        if (!active && applyState?.status === 'failed' && applyState.message) showApplyNotice(applyState.message, true);
+      }
     }
     if (changes[APPLY_NOTICE_KEY]?.newValue?.message) {
       const notice = changes[APPLY_NOTICE_KEY].newValue;
@@ -508,6 +528,9 @@
   });
 
   setInterval(() => {
+    if (applyState?.active && !isApplyActive(applyState)) {
+      void clearStaleApplyState(applyState);
+    }
     const token = localStorage.getItem('auth._token.local');
     if (token !== previousToken) {
       previousToken = token;

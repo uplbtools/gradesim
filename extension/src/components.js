@@ -168,19 +168,25 @@ function notice({ tone = 'neutral', icon: ic, title, body, action, class: cls, .
     action && h('div', { class: 'notice-action' }, action));
 }
 
-// "Updated 3 hours ago" with a Refresh button.
+const STALE_CAPTURE_MS = 24 * 60 * 60 * 1000;
+
+// "Last AMIS read 3 hours ago." with a Refresh button; flags stale or file-imported captures.
 function syncStatus(fetchedAt, onRefresh) {
-  const min = fetchedAt ? Math.max(0, Math.round((Date.now() - fetchedAt) / 60000)) : null;
-  let text = 'Press Refresh to get your latest grades.';
+  const ageMs = fetchedAt ? Math.max(0, Date.now() - fetchedAt) : null;
+  const min = ageMs != null ? Math.round(ageMs / 60000) : null;
+  const stale = ageMs == null || ageMs >= STALE_CAPTURE_MS;
+  let text = 'No AMIS read yet (imported or stale).';
+  let exactTitle;
   if (min != null) {
     const ago = min < 1 ? 'just now'
       : min < 60 ? `${plural(min, 'minute')} ago`
       : min < 24 * 60 ? `${plural(Math.round(min / 60), 'hour')} ago`
       : `${plural(Math.round(min / 1440), 'day')} ago`;
-    text = `Updated ${ago}.`;
+    text = stale ? `Last AMIS read ${ago} (may be outdated).` : `Last AMIS read ${ago}.`;
+    exactTitle = new Date(fetchedAt).toLocaleString();
   }
-  return h('div', { class: `sync-status${min == null ? ' stale' : ''}` },
-    h('span', {}, text),
+  return h('div', { class: `sync-status${stale ? ' stale' : ''}` },
+    h('span', { title: exactTitle }, text),
     button({ variant: 'text', icon: 'retake', text: 'Refresh', class: 'refresh-btn', onclick: onRefresh }));
 }
 

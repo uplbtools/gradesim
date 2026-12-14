@@ -22,7 +22,7 @@ const popup = vm.createContext({
     async decode() { if (broken) throw new Error('broken image'); }
   },
 });
-for (const file of ['curriculum.js', 'requirements.js', 'popup.js']) {
+for (const file of ['curriculum.js', 'rules.js', 'requirements.js', 'popup.js']) {
   vm.runInContext(fs.readFileSync(require.resolve(`./src/${file}`), 'utf8'), popup);
 }
 vm.runInContext('redrawTin = () => {};', popup);
