@@ -524,18 +524,13 @@ async function page(pages, tokenChange = false) {
   assert(/CLASS_REFRESH_MIN_MS = 5000/.test(roomSource) && /classRefreshFinishTimer/.test(roomSource),
     'the refresh overlay is held for at least five seconds');
   assert(/PREDICT MY NEXT SEMESTER SCHEDULE/.test(roomSource)
-    && /data-gradesim-reveal/.test(roomSource) && /reveal-stage/.test(roomSource)
+    && /data-gradesim-reveal/.test(roomSource)
     && /CONGRATULATIONS \(or not\) THIS WILL BE YOUR SCHEDULE FOR AMIS/.test(roomSource),
-    'the reveal button launches the suspense stage and exact headline');
-  assert(/WARNING !/.test(roomSource) && /fate and destiny/.test(roomSource)
-    && /data-gradesim-reveal-countdown/.test(roomSource),
-    'the reveal warning and lock-in countdown are present');
+    'the reveal button shows the generated schedule');
   assert(/Download Schedule Image/.test(roomSource) && /gradesim-schedule\.png/.test(roomSource)
     && /scheduleImageDataUrl/.test(roomSource) && /data-gradesim-reveal-modal/.test(roomSource),
     'the reveal card offers an explicit PNG download');
-  assert(/media\/drumroll\.mp3/.test(roomSource) && /media\/heartbeat\.mp3/.test(roomSource)
-    && /media\/clap\.mp3/.test(roomSource) && /playRevealSound/.test(roomSource),
-    'the reveal stage uses the bundled drumroll, heartbeat and clap sounds');
+  assert(!/new Audio\(|reveal-stage|\.mp3/.test(roomSource), 'the reveal plays no sounds and has no suspense stage');
   assert(/curriculum-btn--create/.test(roomSource) && /linear-gradient\(135deg,#b45309,#7b1113\)/.test(roomSource),
     'Create a Schedule uses the gradient call to action');
   assert(/Add your own schedule/.test(roomSource) && /CUSTOM_SESSION_KEY/.test(roomSource)

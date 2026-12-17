@@ -25,17 +25,6 @@
   let classRefreshTipIndex = -1;
   let classRefreshTip = null;
   let classRefreshTipTimer = null;
-  let revealOverlay = null;
-  let revealTimer = null;
-  let revealStatusTimer = null;
-  let revealStarted = 0;
-  let revealSkipped = false;
-  let revealProgressBar = null;
-  let revealStatusLine = null;
-  let revealReel = null;
-  let revealCountdown = null;
-  let revealHeartbeatTimer = null;
-  let revealAudio = null;
   const roots = new WeakMap();
   const connectViews = new Set();
   const disabledHostControls = new Map();
@@ -48,13 +37,7 @@
   const CUSTOM_SESSION_KEY = 'gradesimPlannerCustomSubjects';
   const ROTATION_SESSION_KEY = 'gradesimPlannerRotation';
   const REVEAL_SESSION_KEY = 'gradesimPendingReveal';
-  const REVEAL_MIN_MS = 5200;
   const REVEAL_HEADLINE = 'CONGRATULATIONS (or not) THIS WILL BE YOUR SCHEDULE FOR AMIS';
-  const REVEAL_SOUNDS = {
-    drumroll: 'media/drumroll.mp3',
-    heartbeat: 'media/heartbeat.mp3',
-    clap: 'media/clap.mp3',
-  };
   const AMIS_TIPS = [
     'Log into AMIS using Google Chrome if you are on a Mac because Safari is not supported.',
     'Log into AMIS around 5 to 7 minutes before your enlistment schedule starts to secure an active session.',
@@ -2528,7 +2511,6 @@
       renderCustomSchedule(view);
       return;
     }
-    if (reveal) primeRevealSound();
     writeSession(YEAR_SESSION_KEY, yearKey);
     if (view.createPrompt && !view.createPrompt.isConnected) view.createPrompt = null;
     if (view.createPrompt) return;
@@ -2674,7 +2656,6 @@
     lockPlannerTabs(true);
     view.curriculumStatus.textContent = reveal ? 'Summoning your schedule…' : 'Building a schedule…';
     markGenerating(true);
-    if (reveal) startRevealSuspense(view, entry);
     debugLog('create schedule start', {
       yearKey, program: view.programCode, method: 'tree', planId: planId || 'active', reveal,
     });
@@ -2711,10 +2692,8 @@
         at: Date.now(),
       };
       writeRevealSession(payload);
-      setRevealStatus('Locking in sections…');
       const committed = await commitBuiltSchedule(view, entry, result.built, result.missing, result.overlaps, { planId });
       if (committed?.reloaded) return;
-      await finishRevealSuspense();
       if (!committed?.ok) {
         view.curriculumStatus.textContent = committed?.message || 'The schedule was built but could not be shown in the planner.';
         clearRevealSession();
@@ -2727,7 +2706,6 @@
       try { console.info('[GradeSim] create schedule failed', error); } catch { /* logging is optional */ }
       view.curriculumStatus.textContent = error?.message || 'Could not create a schedule. Try again.';
     } finally {
-      stopRevealSuspense();
       await finishCreateHistory();
       view.generating = false;
       lockPlannerTabs(false);
@@ -3013,218 +2991,6 @@
     writeSession(REVEAL_SESSION_KEY, '');
   }
 
-  function setRevealStatus(text) {
-    if (revealStatusLine) revealStatusLine.textContent = text;
-  }
-
-  function revealSoundUrl(path) {
-    try { return chrome.runtime.getURL(path); } catch { return path; }
-  }
-
-  function revealSoundBank() {
-    if (revealAudio) return revealAudio;
-    const make = (path, loop = false, volume = 0.45) => {
-      const audio = new Audio(revealSoundUrl(path));
-      audio.preload = 'auto';
-      audio.loop = loop;
-      audio.volume = volume;
-      return audio;
-    };
-    revealAudio = {
-      drumroll: make(REVEAL_SOUNDS.drumroll, true, 0.46),
-      heartbeat: make(REVEAL_SOUNDS.heartbeat, true, 0.38),
-      clap: make(REVEAL_SOUNDS.clap, false, 0.62),
-    };
-    return revealAudio;
-  }
-
-  // Called from the reveal button's user gesture so the later asynchronous
-  // playback is allowed by the browser's autoplay policy.
-  function primeRevealSound() {
-    try {
-      const bank = revealSoundBank();
-      for (const audio of Object.values(bank)) {
-        const volume = audio.volume;
-        audio.volume = 0;
-        const restore = () => {
-          audio.pause();
-          audio.currentTime = 0;
-          audio.volume = volume;
-        };
-        const playback = audio.play();
-        if (playback?.then) playback.then(restore).catch(() => { audio.volume = volume; });
-        else restore();
-      }
-    } catch { /* sound is optional */ }
-  }
-
-  function playRevealSound(name) {
-    try {
-      const audio = revealSoundBank()[name];
-      if (!audio) return;
-      if (!audio.paused) return;
-      audio.currentTime = 0;
-      const playback = audio.play();
-      if (playback?.catch) playback.catch(() => {});
-    } catch { /* sound is optional */ }
-  }
-
-  function stopRevealSound(name) {
-    try {
-      const audio = revealAudio?.[name];
-      if (!audio) return;
-      audio.pause();
-      audio.currentTime = 0;
-    } catch { /* sound is optional */ }
-  }
-
-  function stopRevealSounds() {
-    if (revealHeartbeatTimer) clearTimeout(revealHeartbeatTimer);
-    revealHeartbeatTimer = null;
-    stopRevealSound('drumroll');
-    stopRevealSound('heartbeat');
-  }
-
-  function startRevealSuspense(view, entry) {
-    stopRevealSuspense();
-    revealSkipped = false;
-    revealStarted = Date.now();
-    const overlay = document.createElement('div');
-    overlay.className = 'reveal-stage';
-    overlay.setAttribute('data-gradesim-reveal-stage', 'true');
-    overlay.setAttribute('role', 'status');
-    overlay.setAttribute('aria-live', 'polite');
-    const card = document.createElement('div');
-    card.className = 'reveal-stage__card';
-    const kicker = document.createElement('div');
-    kicker.className = 'reveal-stage__kicker';
-    kicker.textContent = 'GRADESIM ORACLE';
-    const title = document.createElement('div');
-    title.className = 'reveal-stage__title';
-    title.textContent = 'PREDICTING YOUR NEXT SEMESTER';
-    const status = document.createElement('div');
-    status.className = 'reveal-stage__status';
-    status.textContent = 'Calculating your fate…';
-    const reel = document.createElement('div');
-    reel.className = 'reveal-reel';
-    const lines = [];
-    for (let index = 0; index < 3; index++) {
-      const line = document.createElement('div');
-      line.className = 'reveal-reel__line';
-      line.textContent = '…';
-      reel.append(line);
-      lines.push(line);
-    }
-    const countdown = document.createElement('div');
-    countdown.className = 'reveal-countdown';
-    countdown.setAttribute('data-gradesim-reveal-countdown', 'true');
-    const progress = document.createElement('div');
-    progress.className = 'reveal-progress';
-    const bar = document.createElement('span');
-    progress.append(bar);
-    const skip = document.createElement('button');
-    skip.type = 'button';
-    skip.className = 'reveal-stage__skip';
-    skip.textContent = 'Skip the suspense';
-    skip.addEventListener('click', () => {
-      revealSkipped = true;
-      skip.disabled = true;
-      stopRevealSounds();
-      setRevealStatus('Skipping to the reveal…');
-    });
-    card.append(kicker, title, status, reel, countdown, progress, skip);
-    overlay.append(card);
-    (view?.root || document.body || document.documentElement)?.append?.(overlay);
-    revealOverlay = overlay;
-    revealStatusLine = status;
-    revealProgressBar = bar;
-    revealReel = reel;
-    revealCountdown = countdown;
-    const liveCodes = liveSubjectCodes(view);
-    const subjects = (liveCodes.length ? liveCodes : entry?.codes || [])
-      .filter(code => code && !/^(GE|ELECTIVE|FE|MAJ)\b/i.test(code));
-    const statuses = [
-      'Calculating your fate…',
-      'Locking in sections…',
-      'Consulting the AMIS oracle…',
-      'Checking for chaotic overlaps…',
-      'Preparing your AMIS destiny…',
-      'Finalizing your semester…',
-    ];
-    let statusIndex = 0;
-    const spin = () => {
-      const pool = subjects.length ? subjects : ['CMSC 100', 'MATH 27', 'STAT 101', 'HK 12', 'NSTP 1'];
-      for (const line of lines) {
-        line.textContent = pool[Math.floor(Math.random() * pool.length)];
-      }
-      const elapsed = Date.now() - revealStarted;
-      if (revealProgressBar) {
-        revealProgressBar.style.width = `${Math.min(92, Math.max(4, (elapsed / REVEAL_MIN_MS) * 92))}%`;
-      }
-    };
-    const spinLoop = () => {
-      spin();
-      const elapsed = Date.now() - revealStarted;
-      const delay = elapsed < 2200 ? 70 : elapsed < 4000 ? 135 : 250;
-      revealTimer = setTimeout(spinLoop, delay);
-    };
-    spinLoop();
-    revealStatusTimer = setInterval(() => {
-      if (revealSkipped) return;
-      statusIndex = (statusIndex + 1) % statuses.length;
-      setRevealStatus(statuses[statusIndex]);
-    }, 950);
-    playRevealSound('drumroll');
-    revealHeartbeatTimer = setTimeout(() => playRevealSound('heartbeat'), 2000);
-  }
-
-  async function finishRevealSuspense() {
-    if (!revealOverlay) return;
-    if (revealTimer) clearInterval(revealTimer);
-    if (revealStatusTimer) clearInterval(revealStatusTimer);
-    revealTimer = null;
-    revealStatusTimer = null;
-    if (revealProgressBar) revealProgressBar.style.width = '100%';
-    const remaining = Math.max(0, REVEAL_MIN_MS - (Date.now() - revealStarted));
-    if (revealSkipped) {
-      setRevealStatus('Revealing now…');
-      await new Promise(resolve => setTimeout(resolve, 180));
-    } else if (remaining > 0) {
-      const seconds = Math.max(1, Math.min(3, Math.ceil(remaining / 1000)));
-      const lead = Math.max(0, remaining - seconds * 1000);
-      if (lead) await new Promise(resolve => setTimeout(resolve, lead));
-      for (let second = seconds; second >= 1; second--) {
-        if (revealCountdown) revealCountdown.textContent = String(second);
-        setRevealStatus(`Locking in ${second}…`);
-        await new Promise(resolve => setTimeout(resolve, 1000));
-      }
-      if (revealCountdown) revealCountdown.textContent = '0';
-      setRevealStatus('Destiny locked.');
-      await new Promise(resolve => setTimeout(resolve, 250));
-    } else {
-      setRevealStatus('Destiny locked.');
-      await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    revealOverlay?.classList?.add('reveal-stage--climax');
-    await new Promise(resolve => setTimeout(resolve, 180));
-    stopRevealSuspense();
-  }
-
-  function stopRevealSuspense() {
-    stopRevealSounds();
-    if (revealTimer) clearInterval(revealTimer);
-    if (revealStatusTimer) clearInterval(revealStatusTimer);
-    revealTimer = null;
-    revealStatusTimer = null;
-    revealOverlay?.remove?.();
-    revealOverlay = null;
-    revealProgressBar = null;
-    revealStatusLine = null;
-    revealReel = null;
-    revealCountdown = null;
-    revealSkipped = false;
-  }
-
   function scheduleImageDataUrl(payload) {
     try {
       const canvas = document.createElement('canvas');
@@ -3359,7 +3125,6 @@
 
   function showRevealModal(view, payload) {
     if (!view || !payload) return;
-    playRevealSound('clap');
     closeRevealModal(view);
     const backdrop = document.createElement('div');
     backdrop.className = 'reveal-backdrop';
@@ -4221,7 +3986,7 @@
       const root = slot.attachShadow({ mode: 'closed' }); roots.set(slot, root);
 
       const style = document.createElement('style');
-      style.textContent = `:host{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;width:100%;box-sizing:border-box}.bar-left,.bar-right{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px}.bar-right{margin-left:auto}.refresh-btn{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:6px 10px;cursor:pointer}.refresh-btn:disabled{opacity:.55;cursor:not-allowed}.apply-btn{font:inherit;font-size:15px;font-weight:750;color:#fff;background:linear-gradient(135deg,#991b1b,#7b1113);border:1px solid #5c0c0e;border-radius:8px;padding:10px 20px;min-height:42px;cursor:pointer;box-shadow:0 3px 8px rgba(92,12,14,.32)}.apply-btn:hover:not(:disabled){background:#991b1b;box-shadow:0 4px 10px rgba(92,12,14,.38)}.apply-btn:active:not(:disabled){background:#5c0c0e}.apply-btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}.refresh-btn:focus-visible,.apply-btn:focus-visible,.modal-btn:focus-visible{outline:3px solid #bd8618;outline-offset:2px}.reveal-top-btn{font:800 11px/1.15 system-ui,sans-serif;letter-spacing:.05em;color:#fff;background:linear-gradient(135deg,#b45309,#7b1113);border:1px solid #7b1113;border-radius:7px;padding:7px 12px;cursor:pointer;box-shadow:0 2px 8px #7b111340;white-space:nowrap}.reveal-top-btn:hover:not(:disabled){background:linear-gradient(135deg,#d97706,#991b1b);box-shadow:0 4px 12px #7b111355}.reveal-top-btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}.reveal-top-btn:focus-visible{outline:3px solid #bd8618;outline-offset:2px}.history-btn{font:inherit;font-size:12px;font-weight:650;color:#44403c;background:#fff;border:1px solid #d6d3d1;border-radius:6px;padding:6px 10px;cursor:pointer;white-space:nowrap}.history-btn:hover:not(:disabled){background:#f5f5f4;border-color:#a8a29e}.history-btn:disabled{opacity:.45;cursor:not-allowed}.history-btn:focus-visible{outline:3px solid #bd8618;outline-offset:2px}.curriculum-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;width:100%;margin-top:6px;padding:8px 10px;border:1px solid #e7e5e4;border-radius:8px;background:#fafaf9}.curriculum-label{font-size:12px;font-weight:700;color:#57534e;text-transform:uppercase;letter-spacing:.04em}.curriculum-select{font:inherit;font-size:12px;padding:5px 8px;border:1px solid #d6d3d1;border-radius:6px;background:#fff;color:#292524}.curriculum-select option[value="__custom__"]{color:#1d4ed8;font-weight:800;background:#eff6ff}.curriculum-btn{font:inherit;font-size:12px;font-weight:650;color:#7b1113;background:#fff;border:1px solid #c9a9a9;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}.curriculum-btn:hover:not(:disabled){background:#fdf2f2}.curriculum-btn:disabled{opacity:.5;cursor:not-allowed}.curriculum-codes{display:flex;flex-wrap:wrap;gap:4px;width:100%}.curriculum-chip{font-size:11px;font-weight:650;color:#44403c;background:#fff;border:1px solid #d6d3d1;border-radius:999px;padding:2px 8px;white-space:nowrap}.curriculum-status{font-size:11px;font-weight:600;color:#166534;margin-left:auto}.apply-notice{font-size:12px;font-weight:600;color:#166534;background:#dcfce7;border:1px solid #86efac;border-radius:6px;padding:4px 10px}.apply-notice--error{color:#991b1b;background:#fef2f2;border-color:#dc2626}.modal-backdrop{position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}.modal-card{max-width:440px;width:100%;background:#fff;color:#292524;border:1px solid #d6d3d1;border-radius:10px;padding:20px;box-shadow:0 12px 32px rgba(0,0,0,.3)}.modal-title{margin:0 0 8px;font-size:16px;font-weight:700;color:#7b1113}.modal-body{margin:0 0 16px;font-size:13px;line-height:1.5;color:#44403c}.modal-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.modal-btn{font:inherit;font-weight:600;border-radius:6px;padding:7px 14px;cursor:pointer}.modal-btn--cancel{background:#fff;color:#292524;border:1px solid #d6d3d1}.modal-btn--confirm{background:#7b1113;color:#fff;border:1px solid #5c0c0e}.modal-btn--danger{background:#fff;color:#991b1b;border:1px solid #dc2626}.lock-overlay{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;background-color:rgba(123,17,19,.28);background-image:linear-gradient(to right,rgba(220,38,38,.5) 1px,transparent 1px),linear-gradient(to bottom,rgba(220,38,38,.5) 1px,transparent 1px);background-size:24px 24px;cursor:wait;user-select:none;pointer-events:all}.lock-message{max-width:520px;padding:20px 28px;border:2px solid #dc2626;border-radius:10px;background:#7b1113;color:#fff;font-size:16px;font-weight:700;line-height:1.5;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.45)}.lock-card{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:560px}.lock-unlock{font:inherit;font-size:13px;font-weight:650;color:#7b1113;background:#fff;border:1px solid #fff;border-radius:8px;padding:8px 16px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}.lock-unlock:hover{background:#fdf2f2}.curriculum-btn--create{color:#fff;background:linear-gradient(135deg,#b45309,#7b1113);border-color:#7b1113;font-weight:800;letter-spacing:.03em;box-shadow:0 2px 8px #7b111340}.curriculum-btn--create:hover:not(:disabled){background:linear-gradient(135deg,#d97706,#991b1b);box-shadow:0 4px 12px #7b111355}.curriculum-btn--create:disabled{background:#a8a29e;border-color:#a8a29e;color:#fff}.curriculum-btn--mini{padding:3px 8px;font-size:11px}.curriculum-custom__head .curriculum-btn--mini{padding:4px 10px;border-radius:999px;color:#991b1b;border-color:#fecaca;background:#fff5f5}.curriculum-custom__head .curriculum-btn--mini:hover:not(:disabled){background:#fee2e2}.curriculum-custom{display:flex;flex-direction:column;gap:8px;width:100%;padding:11px;border:1px solid #e7e5e4;border-radius:10px;background:#fff;box-shadow:0 2px 8px #0000000a}.curriculum-custom__head{display:flex;align-items:center;gap:8px;padding-bottom:7px;border-bottom:1px solid #f5f5f4}.curriculum-custom__head>span:first-child{font-size:12px;font-weight:800;color:#7b1113;letter-spacing:.01em;margin-right:auto}.curriculum-custom__count{font-size:10px;font-weight:800;color:#57534e;background:#f5f5f4;border:1px solid #e7e5e4;border-radius:999px;padding:2px 7px;white-space:nowrap}.curriculum-custom__addrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:stretch}.curriculum-custom__addbox{display:flex;align-items:center;min-width:0;height:36px;padding:0 9px;border:1px solid #d6d3d1;border-radius:8px;background:#fff;box-shadow:inset 0 1px 2px #00000005}.curriculum-custom__addbox:focus-within{outline:2px solid #bbf7d0;border-color:#16a34a}.curriculum-custom__addbox input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:12px;color:#292524;padding:0}.curriculum-custom__addrow .curriculum-custom__add{height:36px;font:800 12px/1 system-ui,sans-serif;color:#15803d;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:0 14px;cursor:pointer;box-shadow:0 1px 2px #00000005}.curriculum-custom__addrow .curriculum-custom__add:hover:not(:disabled){background:#dcfce7;border-color:#4ade80;color:#166534}.curriculum-custom__addrow .curriculum-custom__add:disabled{opacity:.45;cursor:not-allowed}.curriculum-custom__rows{display:flex;flex-direction:column;gap:6px}.curriculum-custom__course{display:flex;flex-direction:column;gap:7px;padding:9px 10px;border:1px solid #e7e5e4;border-radius:9px;background:#fff;box-shadow:0 1px 2px #00000005}.curriculum-custom__course-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.curriculum-custom__course-index{font-size:11px;font-style:italic;font-weight:600;color:#78716c}.curriculum-custom__course-remove{font:700 10px/1 system-ui,sans-serif;color:#b91c1c;background:#fff5f5;border:1px solid #fecaca;border-radius:6px;padding:5px 8px;cursor:pointer}.curriculum-custom__course-remove:hover{background:#fee2e2;border-color:#fca5a5}.curriculum-custom__course-body{display:flex;flex-direction:column;gap:1px;min-width:0}.curriculum-custom__course-body strong{font-size:12px;font-weight:800;color:#292524;letter-spacing:.01em}.curriculum-custom__course-body span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:10px;font-weight:500;line-height:1.35;color:#78716c}.curriculum-custom__empty{padding:10px 8px;border:1px dashed #e7e5e4;border-radius:8px;background:#fafaf9;text-align:center;font-size:11px;font-weight:500;line-height:1.4;color:#78716c}.curriculum-custom__status{font-size:11px;font-weight:600;line-height:1.35;color:#57534e;min-height:16px;padding-top:2px}.create-warning{font:600 13px/1.55 system-ui,sans-serif;color:#7b1113}.create-warning strong{display:block;margin-bottom:4px;font:900 16px/1.2 system-ui,sans-serif;letter-spacing:.04em;color:#991b1b}.create-warning em{font-style:italic;font-weight:900;color:#b45309}.reveal-backdrop{position:fixed;inset:0;z-index:2147483644;background:radial-gradient(circle at 50% 30%,#3b0a0c 0,#09090b 58%,#000 100%);display:flex;align-items:center;justify-content:center;padding:18px;pointer-events:all;overflow:auto}.reveal-card{width:min(940px,96vw);max-height:92vh;overflow:auto;border:2px solid #d97706;border-radius:16px;background:linear-gradient(160deg,#1c1917,#292524);color:#fff;box-shadow:0 24px 80px #000,0 0 0 1px #f59e0b55,0 0 40px #b4530955;padding:22px}.reveal-kicker{font:800 12px/1.2 system-ui,sans-serif;letter-spacing:.18em;color:#fbbf24;text-transform:uppercase;text-align:center}.reveal-headline{margin:8px 0 10px;font:900 26px/1.15 system-ui,sans-serif;text-align:center;color:#fff;text-transform:uppercase;text-shadow:0 2px 18px #f59e0b55}.reveal-sub{text-align:center;color:#fde68a;font:600 13px/1.45 system-ui,sans-serif}.reveal-warning{margin:10px auto 4px;max-width:820px;text-align:center;color:#fde68a;font:600 13px/1.5 system-ui,sans-serif}.reveal-warning strong{display:block;color:#fbbf24;font:900 16px/1.2 system-ui,sans-serif;letter-spacing:.08em;margin-bottom:3px}.reveal-warning em{font-style:italic;font-weight:900;color:#fff}.reveal-schedule-image{display:block;width:100%;max-height:44vh;object-fit:contain;margin:10px auto 4px;border:1px solid #f59e0b66;border-radius:10px;background:#fff;box-shadow:0 12px 32px #0008}.reveal-meta{margin:4px 0 8px;text-align:center;color:#a8a29e;font:600 11px/1.35 system-ui,sans-serif}.reveal-verdict{margin:14px auto;max-width:760px;padding:10px 14px;border-radius:10px;text-align:center;font:800 14px/1.4 system-ui,sans-serif}.reveal-verdict--clean{background:#052e16;border:1px solid #10b981;color:#bbf7d0;box-shadow:0 0 22px #10b98133}.reveal-verdict--chaos{background:#4c0519;border:1px solid #f43f5e;color:#ffe4e6;box-shadow:0 0 22px #f43f5e33}.reveal-grid-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px;margin:14px 0;max-height:34vh;overflow:auto;padding:2px}.reveal-course{padding:7px 9px;border-radius:7px;background:#0c0a09;border:1px solid #44403c;font:600 12px/1.35 system-ui,sans-serif}.reveal-course strong{color:#fbbf24}.reveal-course span{display:block;color:#d6d3d1;font-size:11px}.reveal-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}.reveal-btn{font:800 13px/1.2 system-ui,sans-serif;border-radius:8px;padding:10px 16px;cursor:pointer;border:1px solid #57534e;background:#fff;color:#292524}.reveal-btn--download{background:linear-gradient(135deg,#f59e0b,#b45309);border-color:#b45309;color:#fff;text-decoration:none;display:inline-flex;align-items:center}.reveal-btn--apply{background:#fff;color:#7b1113;border-color:#fca5a5}.reveal-btn--ghost{background:transparent;color:#fde68a;border-color:#a16207}.reveal-btn:hover{filter:brightness(1.08)}.reveal-btn:disabled{opacity:.5;cursor:not-allowed}.reveal-stage{position:fixed;inset:0;z-index:2147483644;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 50% 25%,#4c0519 0,#18181b 55%,#000 100%);color:#fff;overflow:hidden}.reveal-stage:before{content:"";position:absolute;inset:-30%;background:conic-gradient(from 0deg,transparent 0deg,#f59e0b22 40deg,transparent 80deg,#dc262622 150deg,transparent 200deg);animation:gradesim-reveal-spin 8s linear infinite}.reveal-stage:after{content:"";position:absolute;inset:0;pointer-events:none;background-image:repeating-linear-gradient(0deg,#ffffff06 0 1px,transparent 1px 4px),linear-gradient(#f59e0b0b 1px,transparent 1px),linear-gradient(90deg,#f59e0b0b 1px,transparent 1px);background-size:auto,52px 52px,52px 52px;animation:gradesim-reveal-scan 2.6s linear infinite;mix-blend-mode:screen}.reveal-stage--climax{animation:gradesim-reveal-flash .45s ease-out}.reveal-countdown{height:64px;margin:6px 0 0;font:900 64px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#fbbf24;text-shadow:0 0 30px #f59e0b,0 0 70px #ef4444;letter-spacing:.08em}.reveal-stage__card{position:relative;z-index:1;width:min(720px,94vw);text-align:center;border:1px solid #f59e0b66;border-radius:18px;background:#0c0a09dd;padding:26px;box-shadow:0 22px 90px #000,inset 0 0 50px #f59e0b12;animation:gradesim-reveal-pulse 1.5s ease-in-out infinite}.reveal-stage__kicker{font:900 12px/1.2 system-ui,sans-serif;letter-spacing:.2em;color:#fbbf24}.reveal-stage__title{margin:10px 0 4px;font:900 28px/1.15 system-ui,sans-serif;text-transform:uppercase;color:#fff;text-shadow:0 0 24px #f59e0b88}.reveal-stage__status{min-height:22px;margin:12px 0;font:700 14px/1.4 system-ui,sans-serif;color:#fde68a}.reveal-reel{display:flex;flex-direction:column;gap:6px;margin:16px auto;width:min(430px,88vw);padding:12px;border-radius:10px;background:#000;border:1px solid #f59e0b55;box-shadow:inset 0 0 30px #f59e0b18}.reveal-reel__line{font:800 18px/1.25 ui-monospace,SFMono-Regular,Menlo,monospace;color:#fbbf24;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.04em}.reveal-reel__line:nth-child(2){color:#f97316;opacity:.85}.reveal-reel__line:nth-child(3){color:#fb923c;opacity:.55}.reveal-progress{height:10px;border-radius:999px;background:#292524;border:1px solid #57534e;overflow:hidden;margin:16px 0}.reveal-progress span{display:block;height:100%;width:0;background:linear-gradient(90deg,#dc2626,#f59e0b,#fde68a);box-shadow:0 0 18px #f59e0b;transition:width .25s ease}.reveal-stage__skip{margin-top:6px;font:700 12px/1.2 system-ui,sans-serif;background:transparent;color:#e7e5e4;border:1px solid #57534e;border-radius:7px;padding:7px 12px;cursor:pointer}.reveal-stage__skip:hover{background:#292524}@keyframes gradesim-reveal-spin{to{transform:rotate(360deg)}}@keyframes gradesim-reveal-pulse{0%,100%{box-shadow:0 22px 90px #000,inset 0 0 50px #f59e0b12,0 0 0 1px #f59e0b22}50%{box-shadow:0 22px 110px #000,inset 0 0 70px #f59e0b22,0 0 28px #f59e0b33}}@keyframes gradesim-reveal-scan{to{background-position:0 4px,0 52px,52px 0}}@keyframes gradesim-reveal-flash{0%{filter:brightness(1)}18%{filter:brightness(2.6);background:#fff}38%{filter:brightness(1.4);background:#fef3c7}100%{filter:brightness(1)}}@media(max-width:640px){.reveal-headline{font-size:20px}.reveal-stage__title{font-size:22px}.reveal-card{padding:16px}}[hidden]{display:none!important}`;
+      style.textContent = `:host{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;width:100%;box-sizing:border-box}.bar-left,.bar-right{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px}.bar-right{margin-left:auto}.refresh-btn{font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:6px 10px;cursor:pointer}.refresh-btn:disabled{opacity:.55;cursor:not-allowed}.apply-btn{font:inherit;font-size:15px;font-weight:750;color:#fff;background:linear-gradient(135deg,#991b1b,#7b1113);border:1px solid #5c0c0e;border-radius:8px;padding:10px 20px;min-height:42px;cursor:pointer;box-shadow:0 3px 8px rgba(92,12,14,.32)}.apply-btn:hover:not(:disabled){background:#991b1b;box-shadow:0 4px 10px rgba(92,12,14,.38)}.apply-btn:active:not(:disabled){background:#5c0c0e}.apply-btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}.refresh-btn:focus-visible,.apply-btn:focus-visible,.modal-btn:focus-visible{outline:3px solid #bd8618;outline-offset:2px}.reveal-top-btn{font:800 11px/1.15 system-ui,sans-serif;letter-spacing:.05em;color:#fff;background:linear-gradient(135deg,#b45309,#7b1113);border:1px solid #7b1113;border-radius:7px;padding:7px 12px;cursor:pointer;box-shadow:0 2px 8px #7b111340;white-space:nowrap}.reveal-top-btn:hover:not(:disabled){background:linear-gradient(135deg,#d97706,#991b1b);box-shadow:0 4px 12px #7b111355}.reveal-top-btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}.reveal-top-btn:focus-visible{outline:3px solid #bd8618;outline-offset:2px}.history-btn{font:inherit;font-size:12px;font-weight:650;color:#44403c;background:#fff;border:1px solid #d6d3d1;border-radius:6px;padding:6px 10px;cursor:pointer;white-space:nowrap}.history-btn:hover:not(:disabled){background:#f5f5f4;border-color:#a8a29e}.history-btn:disabled{opacity:.45;cursor:not-allowed}.history-btn:focus-visible{outline:3px solid #bd8618;outline-offset:2px}.curriculum-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;width:100%;margin-top:6px;padding:8px 10px;border:1px solid #e7e5e4;border-radius:8px;background:#fafaf9}.curriculum-label{font-size:12px;font-weight:700;color:#57534e;text-transform:uppercase;letter-spacing:.04em}.curriculum-select{font:inherit;font-size:12px;padding:5px 8px;border:1px solid #d6d3d1;border-radius:6px;background:#fff;color:#292524}.curriculum-select option[value="__custom__"]{color:#1d4ed8;font-weight:800;background:#eff6ff}.curriculum-btn{font:inherit;font-size:12px;font-weight:650;color:#7b1113;background:#fff;border:1px solid #c9a9a9;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}.curriculum-btn:hover:not(:disabled){background:#fdf2f2}.curriculum-btn:disabled{opacity:.5;cursor:not-allowed}.curriculum-codes{display:flex;flex-wrap:wrap;gap:4px;width:100%}.curriculum-chip{font-size:11px;font-weight:650;color:#44403c;background:#fff;border:1px solid #d6d3d1;border-radius:999px;padding:2px 8px;white-space:nowrap}.curriculum-status{font-size:11px;font-weight:600;color:#166534;margin-left:auto}.apply-notice{font-size:12px;font-weight:600;color:#166534;background:#dcfce7;border:1px solid #86efac;border-radius:6px;padding:4px 10px}.apply-notice--error{color:#991b1b;background:#fef2f2;border-color:#dc2626}.modal-backdrop{position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}.modal-card{max-width:440px;width:100%;background:#fff;color:#292524;border:1px solid #d6d3d1;border-radius:10px;padding:20px;box-shadow:0 12px 32px rgba(0,0,0,.3)}.modal-title{margin:0 0 8px;font-size:16px;font-weight:700;color:#7b1113}.modal-body{margin:0 0 16px;font-size:13px;line-height:1.5;color:#44403c}.modal-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.modal-btn{font:inherit;font-weight:600;border-radius:6px;padding:7px 14px;cursor:pointer}.modal-btn--cancel{background:#fff;color:#292524;border:1px solid #d6d3d1}.modal-btn--confirm{background:#7b1113;color:#fff;border:1px solid #5c0c0e}.modal-btn--danger{background:#fff;color:#991b1b;border:1px solid #dc2626}.lock-overlay{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;background-color:rgba(123,17,19,.28);background-image:linear-gradient(to right,rgba(220,38,38,.5) 1px,transparent 1px),linear-gradient(to bottom,rgba(220,38,38,.5) 1px,transparent 1px);background-size:24px 24px;cursor:wait;user-select:none;pointer-events:all}.lock-message{max-width:520px;padding:20px 28px;border:2px solid #dc2626;border-radius:10px;background:#7b1113;color:#fff;font-size:16px;font-weight:700;line-height:1.5;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.45)}.lock-card{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:560px}.lock-unlock{font:inherit;font-size:13px;font-weight:650;color:#7b1113;background:#fff;border:1px solid #fff;border-radius:8px;padding:8px 16px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}.lock-unlock:hover{background:#fdf2f2}.curriculum-btn--create{color:#fff;background:linear-gradient(135deg,#b45309,#7b1113);border-color:#7b1113;font-weight:800;letter-spacing:.03em;box-shadow:0 2px 8px #7b111340}.curriculum-btn--create:hover:not(:disabled){background:linear-gradient(135deg,#d97706,#991b1b);box-shadow:0 4px 12px #7b111355}.curriculum-btn--create:disabled{background:#a8a29e;border-color:#a8a29e;color:#fff}.curriculum-btn--mini{padding:3px 8px;font-size:11px}.curriculum-custom__head .curriculum-btn--mini{padding:4px 10px;border-radius:999px;color:#991b1b;border-color:#fecaca;background:#fff5f5}.curriculum-custom__head .curriculum-btn--mini:hover:not(:disabled){background:#fee2e2}.curriculum-custom{display:flex;flex-direction:column;gap:8px;width:100%;padding:11px;border:1px solid #e7e5e4;border-radius:10px;background:#fff;box-shadow:0 2px 8px #0000000a}.curriculum-custom__head{display:flex;align-items:center;gap:8px;padding-bottom:7px;border-bottom:1px solid #f5f5f4}.curriculum-custom__head>span:first-child{font-size:12px;font-weight:800;color:#7b1113;letter-spacing:.01em;margin-right:auto}.curriculum-custom__count{font-size:10px;font-weight:800;color:#57534e;background:#f5f5f4;border:1px solid #e7e5e4;border-radius:999px;padding:2px 7px;white-space:nowrap}.curriculum-custom__addrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:stretch}.curriculum-custom__addbox{display:flex;align-items:center;min-width:0;height:36px;padding:0 9px;border:1px solid #d6d3d1;border-radius:8px;background:#fff;box-shadow:inset 0 1px 2px #00000005}.curriculum-custom__addbox:focus-within{outline:2px solid #bbf7d0;border-color:#16a34a}.curriculum-custom__addbox input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:12px;color:#292524;padding:0}.curriculum-custom__addrow .curriculum-custom__add{height:36px;font:800 12px/1 system-ui,sans-serif;color:#15803d;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:0 14px;cursor:pointer;box-shadow:0 1px 2px #00000005}.curriculum-custom__addrow .curriculum-custom__add:hover:not(:disabled){background:#dcfce7;border-color:#4ade80;color:#166534}.curriculum-custom__addrow .curriculum-custom__add:disabled{opacity:.45;cursor:not-allowed}.curriculum-custom__rows{display:flex;flex-direction:column;gap:6px}.curriculum-custom__course{display:flex;flex-direction:column;gap:7px;padding:9px 10px;border:1px solid #e7e5e4;border-radius:9px;background:#fff;box-shadow:0 1px 2px #00000005}.curriculum-custom__course-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.curriculum-custom__course-index{font-size:11px;font-style:italic;font-weight:600;color:#78716c}.curriculum-custom__course-remove{font:700 10px/1 system-ui,sans-serif;color:#b91c1c;background:#fff5f5;border:1px solid #fecaca;border-radius:6px;padding:5px 8px;cursor:pointer}.curriculum-custom__course-remove:hover{background:#fee2e2;border-color:#fca5a5}.curriculum-custom__course-body{display:flex;flex-direction:column;gap:1px;min-width:0}.curriculum-custom__course-body strong{font-size:12px;font-weight:800;color:#292524;letter-spacing:.01em}.curriculum-custom__course-body span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:10px;font-weight:500;line-height:1.35;color:#78716c}.curriculum-custom__empty{padding:10px 8px;border:1px dashed #e7e5e4;border-radius:8px;background:#fafaf9;text-align:center;font-size:11px;font-weight:500;line-height:1.4;color:#78716c}.curriculum-custom__status{font-size:11px;font-weight:600;line-height:1.35;color:#57534e;min-height:16px;padding-top:2px}.create-warning{font:600 13px/1.55 system-ui,sans-serif;color:#7b1113}.create-warning strong{display:block;margin-bottom:4px;font:900 16px/1.2 system-ui,sans-serif;letter-spacing:.04em;color:#991b1b}.create-warning em{font-style:italic;font-weight:900;color:#b45309}.reveal-backdrop{position:fixed;inset:0;z-index:2147483644;background:radial-gradient(circle at 50% 30%,#3b0a0c 0,#09090b 58%,#000 100%);display:flex;align-items:center;justify-content:center;padding:18px;pointer-events:all;overflow:auto}.reveal-card{width:min(940px,96vw);max-height:92vh;overflow:auto;border:2px solid #d97706;border-radius:16px;background:linear-gradient(160deg,#1c1917,#292524);color:#fff;box-shadow:0 24px 80px #000,0 0 0 1px #f59e0b55,0 0 40px #b4530955;padding:22px}.reveal-kicker{font:800 12px/1.2 system-ui,sans-serif;letter-spacing:.18em;color:#fbbf24;text-transform:uppercase;text-align:center}.reveal-headline{margin:8px 0 10px;font:900 26px/1.15 system-ui,sans-serif;text-align:center;color:#fff;text-transform:uppercase;text-shadow:0 2px 18px #f59e0b55}.reveal-sub{text-align:center;color:#fde68a;font:600 13px/1.45 system-ui,sans-serif}.reveal-warning{margin:10px auto 4px;max-width:820px;text-align:center;color:#fde68a;font:600 13px/1.5 system-ui,sans-serif}.reveal-warning strong{display:block;color:#fbbf24;font:900 16px/1.2 system-ui,sans-serif;letter-spacing:.08em;margin-bottom:3px}.reveal-warning em{font-style:italic;font-weight:900;color:#fff}.reveal-schedule-image{display:block;width:100%;max-height:44vh;object-fit:contain;margin:10px auto 4px;border:1px solid #f59e0b66;border-radius:10px;background:#fff;box-shadow:0 12px 32px #0008}.reveal-meta{margin:4px 0 8px;text-align:center;color:#a8a29e;font:600 11px/1.35 system-ui,sans-serif}.reveal-verdict{margin:14px auto;max-width:760px;padding:10px 14px;border-radius:10px;text-align:center;font:800 14px/1.4 system-ui,sans-serif}.reveal-verdict--clean{background:#052e16;border:1px solid #10b981;color:#bbf7d0;box-shadow:0 0 22px #10b98133}.reveal-verdict--chaos{background:#4c0519;border:1px solid #f43f5e;color:#ffe4e6;box-shadow:0 0 22px #f43f5e33}.reveal-grid-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px;margin:14px 0;max-height:34vh;overflow:auto;padding:2px}.reveal-course{padding:7px 9px;border-radius:7px;background:#0c0a09;border:1px solid #44403c;font:600 12px/1.35 system-ui,sans-serif}.reveal-course strong{color:#fbbf24}.reveal-course span{display:block;color:#d6d3d1;font-size:11px}.reveal-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}.reveal-btn{font:800 13px/1.2 system-ui,sans-serif;border-radius:8px;padding:10px 16px;cursor:pointer;border:1px solid #57534e;background:#fff;color:#292524}.reveal-btn--download{background:linear-gradient(135deg,#f59e0b,#b45309);border-color:#b45309;color:#fff;text-decoration:none;display:inline-flex;align-items:center}.reveal-btn--apply{background:#fff;color:#7b1113;border-color:#fca5a5}.reveal-btn--ghost{background:transparent;color:#fde68a;border-color:#a16207}.reveal-btn:hover{filter:brightness(1.08)}.reveal-btn:disabled{opacity:.5;cursor:not-allowed}@media(max-width:640px){.reveal-headline{font-size:20px}.reveal-card{padding:16px}}[hidden]{display:none!important}`;
 
       const leftGroup = document.createElement('div');
       leftGroup.className = 'bar-left';

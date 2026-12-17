@@ -59,17 +59,5 @@
     "matches": [
       "https://gradesim.uplb.tools/*"
     ]
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "media/drumroll.mp3",
-        "media/heartbeat.mp3",
-        "media/clap.mp3"
-      ],
-      "matches": [
-        "https://room-tba.uplb.tools/*"
-      ]
-    }
-  ]
+  }
 }
