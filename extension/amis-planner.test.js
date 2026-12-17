@@ -140,6 +140,8 @@ async function page(pages, tokenChange = false) {
   assert(/function fireAddRequest\(/.test(applyAutomation), 'Add is clicked without blocking on the response');
   assert(/function addCandidates\(/.test(applyAutomation) === false, 'the broad-search candidate scan is gone');
   assert(/function burstRemoveCourses\(/.test(applyAutomation), 'existing courses are removed in one burst');
+  assert(/async function removeExistingCourses\(state\) \{\n    if \(enlistmentRows\(\)\.some\(row => \/\\b\(ENLISTED\|ENROLLED\|FINALIZED\)\\b\//.test(applyAutomation),
+    'enlisted courses stop the apply before anything is removed');
   assert(/function removalWorkload\(/.test(applyAutomation), 'removal polling uses a cheap counter');
   assert(/function waitForEnlistmentClear\(/.test(applyAutomation), 'removal waits for the table to clear');
   assert(/if \(removalWorkload\(\) > 0\) return false/.test(applyAutomation), 'emptiness still rejects a live Remove');
