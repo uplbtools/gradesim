@@ -124,6 +124,40 @@ async function page(pages, tokenChange = false) {
   for (const name of ['amis-planner', 'background', 'bridge']) {
     assert(!/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/.test(source(name)), `${name}.js must not use innerHTML/outerHTML/insertAdjacentHTML`);
   }
+  const applyAutomation = source('amis-planner');
+  assert(/function dismissApplyNotice\(/.test(applyAutomation) && /applyNoticeTimer/.test(applyAutomation)
+    && /pointer-events:none/.test(applyAutomation),
+    'the apply notice fades out and never blocks the AMIS account menu');
+  assert(/function pressKey\(/.test(applyAutomation), 'Remove controls use the keyboard event fallback');
+  assert(/enableBookmarkedRemove/.test(applyAutomation), 'disabled Remove controls are handled for bookmarked rows');
+  assert(/const maxRemovals = 100/.test(applyAutomation), 'removal processing has a finite retry bound');
+  assert(/const ADD_PHASE_ENABLED = true/.test(applyAutomation), 'the verified indexed Add phase is enabled after removal');
+  assert(/while \(addStack\.length\)/.test(applyAutomation), 'course addition drains a LIFO addStack');
+  assert(/const topCourse = addStack\[addStack\.length - 1\]/.test(applyAutomation), 'the top of addStack is processed first');
+  assert(/await popTop\(\)/.test(applyAutomation), 'a course is popped only after it is Bookmarked');
+  assert(/function retryTopAdd\(/.test(applyAutomation), 'an unconfirmed Add is retried through the ladder');
+  assert(/function activateAddControl\(/.test(applyAutomation), 'Add controls are activated through a fallback ladder');
+  assert(/function fireAddRequest\(/.test(applyAutomation), 'Add is clicked without blocking on the response');
+  assert(/function addCandidates\(/.test(applyAutomation) === false, 'the broad-search candidate scan is gone');
+  assert(/function burstRemoveCourses\(/.test(applyAutomation), 'existing courses are removed in one burst');
+  assert(/function removalWorkload\(/.test(applyAutomation), 'removal polling uses a cheap counter');
+  assert(/function waitForEnlistmentClear\(/.test(applyAutomation), 'removal waits for the table to clear');
+  assert(/if \(removalWorkload\(\) > 0\) return false/.test(applyAutomation), 'emptiness still rejects a live Remove');
+  assert(/AMIS Active Enlistment is not blank yet/.test(applyAutomation), 'addition still refuses to start on a non-blank enlistment');
+  for (const rung of ['prototype-click', 'pointer-sequence', 'enter-key', 'space-key', 'form-submit']) {
+    assert(applyAutomation.includes(`['${rung}'`), `the Add ladder keeps the ${rung} fallback`);
+  }
+  assert(/function fillSearchFields\(/.test(applyAutomation), 'Course Code and Section fields are filled and verified');
+  assert(/function runFilterSearch\(/.test(applyAutomation), 'Apply Filter is triggered with a results wait');
+  assert(/function observedAddControls\(/.test(applyAutomation), 'green Add controls are discovered by selector');
+  assert(/function labelledAddControls\(/.test(applyAutomation), 'Add controls are discovered by label');
+  assert(/function textAddControls\(/.test(applyAutomation), 'Add controls are discovered by exact text via XPath');
+  assert(!/const ADD_LABEL_BLOCK = .*ENLIST/.test(applyAutomation), 'Add labels are not rejected for mentioning Enlist');
+  assert(/function enlistmentHasBookmarkedCourse\(/.test(applyAutomation), 'Bookmarked verification reads Active Enlistment rows');
+  assert(/targets\.every\(section => rows\.some/.test(applyAutomation), 'Bookmarked verification unions lecture and lab rows');
+  assert(/button\.bg-red-500/.test(applyAutomation), 'the inspected AMIS Remove button selector is used');
+  assert(!/while\s*\(\s*true\s*\)/.test(applyAutomation), 'AMIS automation must not use an unbounded busy loop');
+  assert(!/enlist(?:Button)?\.click\(/i.test(applyAutomation), 'planned courses must never be added using Enlist');
 
   // Unified dialog tabs, memory, lazy mounting, and bidirectional handoff.
   async function mountDialog(initialStore = {}) {
@@ -297,8 +331,39 @@ async function page(pages, tokenChange = false) {
   // background.js GRADESIM_SAVE_PLAN sanitizes keys, merges selectedTracks, and checks origin.
   const bgStore = { selectedTracks: { BSBIO: 'micro' }, gradesData: { student_grades: { 1261: { values: [] } } } };
   let externalHandler;
+  let messageHandler;
+  let bgFetchCalls = 0;
+  let bgFetchPages = [];
+  let bgFetchStatus = 200;
+  let bgFetchToken = 'Bearer synthetic-token';
+  let bgRejectLargePage = false;
+  let bgTabs = [];
+  let bgTabMessages = {};
+  const bgFetch = async (url, options) => {
+    bgFetchCalls += 1;
+    const parsed = new URL(url);
+    if (!parsed.pathname.endsWith('/students/classes')) {
+      return { ok: true, status: 200, json: async () => ({}) };
+    }
+    assert.strictEqual(options.headers.Authorization, bgFetchToken);
+    if (bgRejectLargePage && Number(parsed.searchParams.get('items')) > 10000) {
+      return { ok: false, status: 422 };
+    }
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 5);
+      options.signal?.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(options.signal.reason);
+      }, { once: true });
+    });
+    if (bgFetchStatus !== 200) return { ok: false, status: bgFetchStatus };
+    const page = Number(parsed.searchParams.get('page')) - 1;
+    if (!bgFetchPages[page]) return { ok: false, status: 500 };
+    return { ok: true, status: 200, json: async () => ({ classes: { data: bgFetchPages[page], last_page: bgFetchPages.length } }) };
+  };
   const bgCtx = vm.createContext({
-    URL,
+    URL, URLSearchParams, AbortController, setTimeout, clearTimeout,
+    fetch: bgFetch,
     chrome: {
       storage: {
         local: {
@@ -310,16 +375,26 @@ async function page(pages, tokenChange = false) {
         onChanged: { addListener() {} },
       },
       action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
-      tabs: { query: async () => [], sendMessage: async () => {} },
+      tabs: {
+        query: async () => bgTabs,
+        create: async () => ({ id: 1 }),
+        update: async () => {},
+        sendMessage: async (tabId, message) => bgTabMessages[tabId]?.(message),
+      },
       runtime: {
-        onMessage: { addListener() {} },
+        onMessage: { addListener(fn) { messageHandler = fn; } },
         onMessageExternal: { addListener(fn) { externalHandler = fn; } },
         onUpdateAvailable: { addListener() {} },
         onInstalled: { addListener() {} },
       },
     },
   });
+  vm.runInContext(source('amis-data'), bgCtx);
   vm.runInContext(source('background'), bgCtx);
+  const sendBackground = (message, sender) => new Promise(resolve => {
+    const handled = messageHandler(message, sender, resolve);
+    if (!handled) resolve({ rejected: true });
+  });
   const sendExternal = (origin, message) => new Promise(resolve => {
     const handled = externalHandler(message, { origin }, resolve);
     if (!handled) resolve({ rejected: true });
@@ -346,6 +421,157 @@ async function page(pages, tokenChange = false) {
   assert.deepStrictEqual(plain(bgStore.gradesData), { student_grades: { 1261: { values: [] } } });
   assert.strictEqual(bgStore.amisInstructors, undefined);
   assert.strictEqual(bgStore.unknownKey, undefined);
+
+  // AMIS_APPLY_SCHEDULE accepts UPLB course codes with periods (ENSC 10.1).
+  const applyResult = await sendBackground({
+    type: 'AMIS_APPLY_SCHEDULE',
+    payload: {
+      term: 1262,
+      courses: [
+        { courseCode: 'ENSC 10.1', sections: ['14L'], lectureSection: '14L' },
+        { courseCode: 'IE 151', sections: ['UV', 'UV2L'], lectureSection: 'UV', childSection: 'UV2L' },
+      ],
+    },
+  }, { url: 'https://room-tba.uplb.tools/planner', tab: { id: 1 } });
+  assert.deepStrictEqual(plain(applyResult), { ok: true, tabId: 1 });
+  assert(bgStore.amisApplySchedule?.courses?.some(course => course.courseCode === 'ENSC 10.1'),
+    'a course code with a period is accepted for AMIS apply');
+  assert(bgStore.amisApplySchedule.courses.some(course => course.courseCode === 'IE 151'));
+
+  // AMIS class refresh runs in the background, maps compact rows, and never
+  // stores the token or instructor user ids.
+  const bgRow = {
+    id: 1, course_code: 'CMSC 12', section: 'A-1L', type: 'LAB', term_id: 1262, facility_id: 'SMA 1',
+    course: { course_code: 'CMSC 12', title: 'Programming' },
+    class_dates: [{ date: 'M', start_time: '7:00 AM', end_time: '10:00 AM', faculty: faculty('SYNTHETIC TEACHER') }],
+    parent: { id: 2, section: 'A', type: 'LEC', term_id: 1262, facility_id: 'SMA 2',
+      class_dates: [{ date: 'TTh', start_time: '8:00 AM', end_time: '9:00 AM' }],
+      faculties: [faculty('SYNTHETIC LECTURER')] },
+    faculties: [faculty('SYNTHETIC TEACHER')],
+  };
+  bgFetchPages = [[bgRow], [{ ...bgRow, id: 3, section: 'A-2L' }]];
+  bgFetchCalls = 0;
+  const bgRefresh = await sendBackground({
+    type: 'AMIS_INSTRUCTORS_REFRESH', term: 1262, wait: true,
+    token: 'Bearer synthetic-token', sessionId: 'session-1',
+  }, { url: 'https://amis.uplb.edu.ph/student/enrollment' });
+  assert.strictEqual(bgRefresh.ok, true);
+  assert.strictEqual(bgRefresh.source, 'background');
+  assert.strictEqual(bgRefresh.count, 2);
+  assert.strictEqual(bgRefresh.pages, 2);
+  assert.strictEqual(bgFetchCalls, 2, 'both AMIS pages are fetched');
+  assert(Number.isFinite(bgRefresh.timings?.firstPageMs) && Number.isFinite(bgRefresh.timings?.mapMs)
+    && Number.isFinite(bgRefresh.timings?.saveMs) && Number.isFinite(bgRefresh.timings?.totalMs)
+    && bgRefresh.timings?.pageSize === 20000,
+    'the background reports the page size, page, mapping and save timings used by the ETA');
+  assert(bgStore.amisClassRefresh.estimateMs >= 1500, 'the refresh status carries an ETA estimate');
+  assert.strictEqual(bgStore.amisInstructors.classes.length, 2);
+  assert.strictEqual(bgStore.amisInstructors.classes[0].active_class_size, undefined,
+    'unused class sizes are not stored');
+  const bgNames = JSON.parse(JSON.stringify(bgStore.amisInstructors.names));
+  assert.deepStrictEqual(bgNames[bgCtx.GradeSimAmis.key(1262, 'CMSC 12', 'A-1L', 'LAB')], ['SYNTHETIC TEACHER']);
+  assert.deepStrictEqual(bgNames[bgCtx.GradeSimAmis.key(1262, 'CMSC 12', 'A', 'LEC')], ['SYNTHETIC LECTURER']);
+  assert(!JSON.stringify(bgStore).includes('private-user-id'));
+  assert(!JSON.stringify(bgStore).includes('synthetic-token'), 'the AMIS token is never persisted');
+  assert.strictEqual(bgStore.amisClassRefresh.state, 'done');
+  assert.strictEqual(bgStore.amisClassMeta.term, '1262');
+  assert.strictEqual(bgStore.amisClassMeta.count, 2);
+
+  // A larger first page is a speed optimisation only: if AMIS rejects it, the
+  // background retries at the old 10,000-row size.
+  bgFetchPages = [[bgRow]];
+  bgRejectLargePage = true;
+  bgFetchCalls = 0;
+  const fallback = await sendBackground({
+    type: 'AMIS_INSTRUCTORS_REFRESH', term: 1256, wait: true,
+    token: 'Bearer synthetic-token', sessionId: 'session-1',
+  }, { url: 'https://amis.uplb.edu.ph/student/enrollment' });
+  assert.strictEqual(fallback.ok, true, fallback.error);
+  assert.strictEqual(fallback.count, 1);
+  assert(bgFetchCalls >= 3, 'a rejected large page is retried at 10,000 rows');
+  bgRejectLargePage = false;
+
+  // Two tabs asking for the same term share one background fetch.
+  bgFetchPages = [[bgRow]];
+  bgFetchCalls = 0;
+  const [refreshA, refreshB] = await Promise.all([
+    sendBackground({ type: 'AMIS_INSTRUCTORS_REFRESH', term: 1261, wait: true }, { url: 'https://room-tba.uplb.tools/planner' }),
+    sendBackground({ type: 'AMIS_INSTRUCTORS_REFRESH', term: 1261, wait: true }, { url: 'https://room-tba.uplb.tools/planner' }),
+  ]);
+  assert.strictEqual(refreshA.ok, true);
+  assert.strictEqual(refreshB.ok, true);
+  assert.strictEqual(bgFetchCalls, 2,
+    'a simultaneous refresh reuses the in-flight page 1 + speculative page 2 fetch');
+
+  // A newer term aborts the older fetch instead of letting it overwrite the cache.
+  bgFetchPages = [[bgRow]];
+  const slower = sendBackground({
+    type: 'AMIS_INSTRUCTORS_REFRESH', term: 1258, wait: true,
+    token: 'Bearer synthetic-token', sessionId: '',
+  }, { url: 'https://amis.uplb.edu.ph/student/enrollment' });
+  await new Promise(resolve => setTimeout(resolve, 1));
+  const newer = sendBackground({
+    type: 'AMIS_INSTRUCTORS_REFRESH', term: 1257, wait: true,
+    token: 'Bearer synthetic-token', sessionId: '',
+  }, { url: 'https://amis.uplb.edu.ph/student/enrollment' });
+  const [slowerResult, newerResult] = await Promise.all([slower, newer]);
+  assert.strictEqual(slowerResult.ok, false);
+  assert(/replaced/.test(slowerResult.error), 'the older refresh reports that it was replaced');
+  assert.strictEqual(newerResult.ok, true);
+  assert.strictEqual(String(bgStore.amisInstructors.term), '1257', 'the newest term owns the cache');
+
+  // A planner with a cache does not wait for the network.
+  bgFetchPages = [[bgRow]];
+  bgFetchCalls = 0;
+  const early = await sendBackground({ type: 'AMIS_INSTRUCTORS_REFRESH', term: 1260, wait: false },
+    { url: 'https://room-tba.uplb.tools/planner' });
+  assert.strictEqual(early.ok, true);
+  assert.strictEqual(early.pending, true);
+  for (let i = 0; i < 200
+    && (String(bgStore.amisInstructors?.term) !== '1260' || bgStore.amisClassRefresh?.state !== 'done'); i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.strictEqual(bgStore.amisClassRefresh.state, 'done');
+  assert.strictEqual(String(bgStore.amisInstructors.term), '1260');
+  const fetchCountBeforeReuse = bgFetchCalls;
+  const reused = await sendBackground({ type: 'AMIS_INSTRUCTORS_REFRESH', term: 1260, wait: false },
+    { url: 'https://room-tba.uplb.tools/planner' });
+  assert.strictEqual(reused.reused, true);
+  assert.strictEqual(bgFetchCalls, fetchCountBeforeReuse, 'a just-finished refresh is reused instead of downloaded again');
+
+  // A failed refresh keeps the last good cache.
+  bgStore.amisInstructors = { term: '1262', fetchedAt: 1, names: {}, classes: [{ section: 'OLD' }] };
+  bgFetchToken = 'Bearer expired';
+  bgFetchStatus = 401;
+  const denied = await sendBackground({
+    type: 'AMIS_INSTRUCTORS_REFRESH', term: 1259, wait: true,
+    token: 'Bearer expired', sessionId: '',
+  }, { url: 'https://amis.uplb.edu.ph/student/enrollment' });
+  assert.strictEqual(denied.ok, false);
+  assert.strictEqual(bgStore.amisInstructors.classes[0].section, 'OLD');
+  bgFetchStatus = 200;
+
+  // Logging out clears the remembered AMIS session.
+  await sendBackground({ type: 'AMIS_CLASS_CREDENTIALS', token: '' }, { url: 'https://amis.uplb.edu.ph/student/enrollment' });
+  bgFetchCalls = 0;
+  const noSession = await sendBackground({ type: 'AMIS_INSTRUCTORS_REFRESH', term: 1263, wait: true },
+    { url: 'https://room-tba.uplb.tools/planner' });
+  assert.strictEqual(noSession.ok, false);
+  assert.strictEqual(bgFetchCalls, 0);
+  // After a worker restart, the planner can borrow a token from an open AMIS tab.
+  bgTabs = [{ id: 7, active: true, url: 'https://amis.uplb.edu.ph/student/enrollment' }];
+  bgTabMessages = { 7: message => (message.type === 'AMIS_CLASS_CREDENTIALS'
+    ? { ok: true, token: 'Bearer tab-token', sessionId: 'tab-session' } : null) };
+  bgFetchToken = 'Bearer tab-token';
+  bgFetchPages = [[bgRow]];
+  const viaTab = await sendBackground({ type: 'AMIS_INSTRUCTORS_REFRESH', term: 1256, wait: true },
+    { url: 'https://room-tba.uplb.tools/planner' });
+  assert.strictEqual(viaTab.ok, true);
+  assert.strictEqual(String(bgStore.amisInstructors.term), '1256');
+  bgTabs = [];
+  bgTabMessages = {};
+  assert.deepStrictEqual(await sendBackground({ type: 'AMIS_INSTRUCTORS_REFRESH', term: 1262 },
+    { url: 'https://evil.example' }), { rejected: true });
 
   // bridge.js GRADESIM_SAVE_PLAN sanitizes keys and replies over window.postMessage.
   const bridgeStore = { selectedTracks: { BSBIO: 'micro' } };
@@ -420,7 +646,7 @@ async function page(pages, tokenChange = false) {
     assert.deepStrictEqual(store.amisInstructors, cached, `HTTP ${status} failure must preserve cached amisInstructors`);
   }
 
-  // Regression: stale amisApplySchedule (> 2 min TTL) auto-clears in room-tba.js and unlocks the page.
+  // Regression: an apply with no recent heartbeat is marked inactive in room-tba.js and unlocks the page.
   {
     const staleStore = {
       amisApplySchedule: { active: true, status: 'applying', startedAt: Date.now() - 3 * 60 * 1000, courses: [{ courseCode: 'CMSC 12', sections: ['A'] }] },
@@ -432,7 +658,7 @@ async function page(pages, tokenChange = false) {
     const createdRoomNodes = [];
     function makeRoomNode(tag) {
       const node = {
-        tagName: tag.toUpperCase(), attrs: {}, style: {}, hidden: false, disabled: false, textContent: '', className: '',
+        tagName: tag.toUpperCase(), attrs: {}, dataset: {}, style: {}, hidden: false, disabled: false, textContent: '', className: '',
         append(...kids) { this.children = (this.children || []).concat(kids); },
         setAttribute(k, v) { this.attrs[k] = String(v); },
         getAttribute(k) { return this.attrs[k] ?? null; },
@@ -445,12 +671,13 @@ async function page(pages, tokenChange = false) {
     const ttlRoom = vm.createContext({
       document: {
         createElement: makeRoomNode,
+        head: makeRoomNode('head'),
         documentElement: { dataset: {} },
         querySelector: () => null,
         querySelectorAll: sel => sel === '[data-amis-connect]' ? [connectSlot] : sel.includes('button') ? [hostBtn] : [],
       },
       requestAnimationFrame: cb => { ttlAnim = cb; },
-      setInterval() {},
+      setTimeout, clearTimeout, setInterval() {},
       MutationObserver: class { observe() {} },
       chrome: {
         storage: {
@@ -467,14 +694,13 @@ async function page(pages, tokenChange = false) {
     vm.runInContext(source('room-tba'), ttlRoom);
     await new Promise(resolve => setTimeout(resolve, 10));
     if (ttlAnim) ttlAnim();
-    assert(removedKeys.includes('amisApplySchedule'), 'room-tba.js must auto-clear stale amisApplySchedule');
-    assert.strictEqual(staleStore.amisApplySchedule, undefined);
+    assert(!staleStore.amisApplySchedule?.active, 'room-tba.js must release a stale amisApplySchedule');
     const lockOverlay = createdRoomNodes.find(n => n.className === 'lock-overlay');
     assert(lockOverlay && lockOverlay.hidden === true, 'stale amisApplySchedule must not lock Room TBA overlay');
     assert.strictEqual(hostBtn.disabled, false, 'host controls must stay unlocked when apply state is stale');
   }
 
-  // Regression: stale amisApplySchedule (> 2 min TTL) auto-clears in amis-planner.js on enrollment page.
+  // Regression: an apply with no recent heartbeat does not resume in amis-planner.js on the enrollment page.
   {
     const staleStore = {
       amisApplySchedule: { active: true, status: 'applying', startedAt: Date.now() - 3 * 60 * 1000, courses: [{ courseCode: 'CMSC 12', sections: ['A'] }] },
@@ -522,8 +748,7 @@ async function page(pages, tokenChange = false) {
     vm.runInContext(source('amis-data'), ttlAmis);
     vm.runInContext(source('amis-planner'), ttlAmis);
     await new Promise(resolve => setTimeout(resolve, 10));
-    assert(removedKeys.includes('amisApplySchedule'), 'amis-planner.js must auto-clear stale amisApplySchedule');
-    assert.strictEqual(staleStore.amisApplySchedule, undefined);
+    assert(!staleStore.amisApplySchedule?.active, 'amis-planner.js must release a stale amisApplySchedule');
     assert(!createdNodes.some(n => n.attrs['data-gradesim-apply-overlay']), 'stale amisApplySchedule must not mount apply overlay');
   }
 
