@@ -14499,7 +14499,9 @@ const UPLB_PROGRAMS = {
         "units": 3,
         "year": 1,
         "sem": "2",
-        "prereqs": []
+        "prereqs": [
+          "BA 99.1"
+        ]
       },
       {
         "code": "BA 183",
@@ -14507,9 +14509,7 @@ const UPLB_PROGRAMS = {
         "units": 3,
         "year": 1,
         "sem": "midyear",
-        "prereqs": [
-          "BA 99.1"
-        ]
+        "prereqs": []
       },
       {
         "code": "ECON 102",
@@ -14518,7 +14518,8 @@ const UPLB_PROGRAMS = {
         "year": 2,
         "sem": "1",
         "prereqs": [
-          "ECON 11"
+          "ECON 11",
+          "MATH 25"
         ]
       },
       {
@@ -14558,7 +14559,7 @@ const UPLB_PROGRAMS = {
         "year": 2,
         "sem": "1",
         "prereqs": [
-          "BA 99.1"
+          "BA 99.2"
         ]
       },
       {
@@ -14578,7 +14579,7 @@ const UPLB_PROGRAMS = {
         "year": 2,
         "sem": "2",
         "prereqs": [
-          "BA 99.1"
+          "BA 114.1"
         ]
       },
       {
@@ -14588,7 +14589,7 @@ const UPLB_PROGRAMS = {
         "year": 2,
         "sem": "2",
         "prereqs": [
-          "BA 99.1"
+          "BA 99.2"
         ]
       },
       {
@@ -14598,9 +14599,8 @@ const UPLB_PROGRAMS = {
         "gradeType": "S/U",
         "year": 2,
         "sem": "midyear",
-        "prereqs": [
-          "BA 99.1"
-        ]
+        "prereqs": [],
+        "standing": "junior"
       },
       {
         "code": "PI 10",
@@ -14617,7 +14617,7 @@ const UPLB_PROGRAMS = {
         "year": 3,
         "sem": "1",
         "prereqs": [
-          "BA 99.1"
+          "BA 116"
         ]
       },
       {
@@ -14627,7 +14627,7 @@ const UPLB_PROGRAMS = {
         "year": 3,
         "sem": "1",
         "prereqs": [
-          "BA 99.1"
+          "BA 114.2"
         ]
       },
       {
@@ -14637,7 +14637,7 @@ const UPLB_PROGRAMS = {
         "year": 3,
         "sem": "1",
         "prereqs": [
-          "BA 99.1"
+          "BA 114.2"
         ]
       },
       {
@@ -14646,9 +14646,7 @@ const UPLB_PROGRAMS = {
         "units": 3,
         "year": 3,
         "sem": "1",
-        "prereqs": [
-          "BA 99.1"
-        ]
+        "prereqs": []
       },
       {
         "code": "BA 161",
@@ -14656,9 +14654,8 @@ const UPLB_PROGRAMS = {
         "units": 3,
         "year": 3,
         "sem": "1",
-        "prereqs": [
-          "BA 99.1"
-        ]
+        "prereqs": [],
+        "standing": "junior"
       },
       {
         "code": "ENG 10",
@@ -14666,7 +14663,8 @@ const UPLB_PROGRAMS = {
         "units": 3,
         "year": 3,
         "sem": "2",
-        "prereqs": []
+        "prereqs": [],
+        "standing": "junior"
       },
       {
         "code": "BA 142",
@@ -14675,7 +14673,7 @@ const UPLB_PROGRAMS = {
         "year": 3,
         "sem": "2",
         "prereqs": [
-          "BA 99.1"
+          "BA 141"
         ]
       },
       {
@@ -14685,7 +14683,7 @@ const UPLB_PROGRAMS = {
         "year": 3,
         "sem": "2",
         "prereqs": [
-          "BA 99.1"
+          "BA 118.1"
         ]
       },
       {
@@ -14695,7 +14693,8 @@ const UPLB_PROGRAMS = {
         "year": 3,
         "sem": "2",
         "prereqs": [
-          "BA 99.1"
+          "BA 116",
+          "BA 114.2"
         ]
       },
       {
@@ -14705,7 +14704,8 @@ const UPLB_PROGRAMS = {
         "year": 3,
         "sem": "2",
         "prereqs": [
-          "BA 99.1"
+          "BA 116",
+          "BA 127"
         ]
       },
       {
@@ -14715,7 +14715,7 @@ const UPLB_PROGRAMS = {
         "year": 3,
         "sem": "2",
         "prereqs": [
-          "BA 99.1"
+          "BA 161"
         ]
       },
       {
@@ -14726,7 +14726,7 @@ const UPLB_PROGRAMS = {
         "year": 3,
         "sem": "midyear",
         "prereqs": [
-          "BA 99.1"
+          "BA 198.1"
         ]
       },
       {
@@ -14734,10 +14734,8 @@ const UPLB_PROGRAMS = {
         "title": "Investment Management",
         "units": 3,
         "year": 4,
-        "sem": "1",
-        "prereqs": [
-          "MGT 101"
-        ]
+        "sem": "2",
+        "prereqs": []
       },
       {
         "code": "MGT 181",
@@ -14745,9 +14743,7 @@ const UPLB_PROGRAMS = {
         "units": 3,
         "year": 4,
         "sem": "1",
-        "prereqs": [
-          "MGT 101"
-        ]
+        "prereqs": []
       },
       {
         "code": "BA 122",
@@ -14756,7 +14752,7 @@ const UPLB_PROGRAMS = {
         "year": 4,
         "sem": "1",
         "prereqs": [
-          "BA 99.1"
+          "BA 114.2"
         ]
       },
       {
@@ -14766,7 +14762,7 @@ const UPLB_PROGRAMS = {
         "year": 4,
         "sem": "1",
         "prereqs": [
-          "BA 99.1"
+          "BA 161"
         ]
       },
       {
@@ -14776,7 +14772,9 @@ const UPLB_PROGRAMS = {
         "year": 4,
         "sem": "1",
         "prereqs": [
-          "BA 99.1"
+          "BA 183",
+          "BA 114.2",
+          "BA 117"
         ]
       },
       {
@@ -14785,9 +14783,8 @@ const UPLB_PROGRAMS = {
         "units": 1,
         "year": 4,
         "sem": "1",
-        "prereqs": [
-          "BA 99.1"
-        ]
+        "prereqs": [],
+        "standing": "senior"
       },
       {
         "code": "BA 120.2",
@@ -14796,8 +14793,10 @@ const UPLB_PROGRAMS = {
         "year": 4,
         "sem": "2",
         "prereqs": [
-          "BA 99.1"
-        ]
+          "BA 118.2",
+          "BA 120.1"
+        ],
+        "standing": "senior"
       },
       {
         "code": "BA 167",
@@ -14806,7 +14805,7 @@ const UPLB_PROGRAMS = {
         "year": 4,
         "sem": "2",
         "prereqs": [
-          "BA 99.1"
+          "BA 161"
         ]
       },
       {
@@ -14816,7 +14815,7 @@ const UPLB_PROGRAMS = {
         "year": 4,
         "sem": "2",
         "prereqs": [
-          "BA 99.1"
+          "BA 184.1"
         ]
       },
       {
@@ -14825,9 +14824,8 @@ const UPLB_PROGRAMS = {
         "units": 1,
         "year": 4,
         "sem": "2",
-        "prereqs": [
-          "BA 99.1"
-        ]
+        "prereqs": [],
+        "standing": "senior"
       },
       {
         "code": "BA 190 (2)",
@@ -14835,7 +14833,8 @@ const UPLB_PROGRAMS = {
         "units": 2,
         "year": 4,
         "sem": "2",
-        "prereqs": ["BA 190"]
+        "prereqs": ["BA 190"],
+        "standing": "senior"
       },
       {
         "code": "FE 1",
@@ -14851,7 +14850,7 @@ const UPLB_PROGRAMS = {
         "title": "Free Elective",
         "units": 3,
         "year": 4,
-        "sem": "2",
+        "sem": "1",
         "prereqs": [],
         "genericRequirement": "elective"
       }
