@@ -463,11 +463,12 @@
     programState.signature = signature;
     // The planner's own select stays in the page as the value carrier, but the
     // visible control is ours so it can start on "Pick a Program".
-    if (select.style) select.style.display = 'none';
+    const siteControl = select.closest?.('label') || select;
+    if (siteControl.style) siteControl.style.display = 'none';
     view.programSelect.replaceChildren();
     const placeholder = document.createElement('option');
     placeholder.value = '';
-    placeholder.textContent = 'Pick a Program';
+    placeholder.textContent = 'Pick a program';
     view.programSelect.append(placeholder);
     for (const option of [...(select.options || [])]) {
       const text = String(option.textContent || '').trim();
@@ -2137,7 +2138,7 @@
     const courseCode = baseTextCode(code);
     if (!courseCode || courseCode === 'GE' || courseCode === 'ELECTIVE'
       || /^FE(?:\s*\d+)?$/.test(courseCode) || /^MAJ(?:\s*\d+)?$/.test(courseCode)) {
-      view.curriculumStatus.textContent = 'Use Create a Schedule to pick GE, FE and MAJ electives.';
+      view.curriculumStatus.textContent = 'Use Create a schedule to pick GE, FE and MAJ electives.';
       return;
     }
     // The planner's own Add control is the only path that repaints its grid.
@@ -3649,7 +3650,7 @@
       const chip = document.createElement(role ? 'span' : 'button');
       chip.className = 'curriculum-chip';
       chip.textContent = code;
-      if (role) chip.title = 'Filled by Create a Schedule';
+      if (role) chip.title = 'Filled by Create a schedule';
       if (chip.tagName === 'BUTTON') {
         chip.type = 'button';
         chip.setAttribute('data-gradesim-subject', code);
@@ -3658,7 +3659,7 @@
       }
       view.curriculumCodes.append(chip);
     }
-    view.curriculumAllButton.textContent = view.showAllSubjects ? 'Show Year Subjects' : 'Display All Subjects';
+    view.curriculumAllButton.textContent = view.showAllSubjects ? 'Show year subjects' : 'Display all subjects';
     view.curriculumAllButton.disabled = !groups.length || applyLocked();
   }
 
@@ -4145,11 +4146,11 @@
       const createScheduleButton = document.createElement('button');
       createScheduleButton.type = 'button';
       createScheduleButton.className = 'curriculum-btn curriculum-btn--create';
-      createScheduleButton.textContent = 'Create a Schedule';
+      createScheduleButton.textContent = 'Create a schedule';
       const curriculumAllButton = document.createElement('button');
       curriculumAllButton.type = 'button';
       curriculumAllButton.className = 'curriculum-btn';
-      curriculumAllButton.textContent = 'Display All Subjects';
+      curriculumAllButton.textContent = 'Display all subjects';
       // Browse all courses sits under the grey curriculum block.
       const browseAllButton = document.createElement('button');
       browseAllButton.type = 'button';
@@ -4299,7 +4300,7 @@
         renderCustomSchedule(view);
         view.curriculumStatus.textContent = view.curriculumYear === CUSTOM_KEY
           ? ''
-          : 'Curriculum changed. Press Create a Schedule.';
+          : 'Curriculum changed. Press Create a schedule.';
         syncLockState();
       });
       curriculumAllButton.addEventListener('click', () => {

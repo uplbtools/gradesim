@@ -392,8 +392,8 @@ async function page(pages, tokenChange = false) {
     'Create a Schedule records one grouped undo entry instead of one per Add');
   assert(/reloadPlannerForSchedule\(direction === 'undo' \? 'undo' : 'redo'\)/.test(roomSource),
     'undo and redo reload the planner frame so the restored plan reaches the grid');
-  assert(roomSource.includes("'Create a Schedule'"), 'each curriculum group offers Create a Schedule');
-  assert(roomSource.includes("'Display All Subjects'"), 'the picker offers Display All Subjects');
+  assert(roomSource.includes("'Create a schedule'"), 'each curriculum group offers Create a Schedule');
+  assert(roomSource.includes("'Display all subjects'"), 'the picker offers Display All Subjects');
   assert(/function createYearSchedule\(/.test(roomSource), 'Create a Schedule builds and applies a schedule');
   assert(/function requestCreateSchedule\(/.test(roomSource) && /'New plan tab'/.test(roomSource)
     && /'Replace this tab'/.test(roomSource) && /'Cancel'/.test(roomSource),
@@ -446,7 +446,7 @@ async function page(pages, tokenChange = false) {
   assert(/function bindProgramSelect\(/.test(roomSource), 'the picker follows the Your program dropdown');
   assert(/function rebuildCurriculum\(/.test(roomSource), 'the CURRICULUM dropdown is rebuilt per programme');
   assert(/function hideSiteCourseChips\(/.test(roomSource), 'the planner course chips are hidden in favour of Display All Subjects');
-  assert(/Pick a Program/.test(roomSource), 'the programme dropdown starts on Pick a Program');
+  assert(/Pick a program/.test(roomSource), 'the programme dropdown starts on Pick a Program');
   assert(/function installBrowseButton\(/.test(roomSource) && /function hideOriginalBrowseButtons\(/.test(roomSource),
     'Browse all courses is moved under the curriculum block');
   assert(/function findScheduleThroughPlanner\(/.test(roomSource), 'the planner Find me a schedule engine is used first');
@@ -610,7 +610,7 @@ async function page(pages, tokenChange = false) {
   assert(/function addSubjectToPlan\(/.test(roomSource), 'clicking a subject places a fitting section');
   assert(/pickFittingSection/.test(roomSource), 'subject clicks use the fitting-section picker');
   assert(/chip\.tagName === 'BUTTON'/.test(roomSource), 'curriculum pills are clickable buttons');
-  assert(/Filled by Create a Schedule/.test(roomSource) && /pick GE, FE and MAJ electives/.test(roomSource),
+  assert(/Filled by Create a schedule/.test(roomSource) && /pick GE, FE and MAJ electives/.test(roomSource),
     'FE and MAJ chips are roles, not literal Add buttons');
   assert(!/writePlannerSections\(picked, \{ merge: true \}\)/.test(roomSource), 'a clicked subject is not written to storage the planner never reads');
 
