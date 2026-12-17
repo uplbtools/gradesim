@@ -523,9 +523,9 @@ async function page(pages, tokenChange = false) {
     'AMIS tips rotate to the next phrase every two seconds');
   assert(/CLASS_REFRESH_MIN_MS = 5000/.test(roomSource) && /classRefreshFinishTimer/.test(roomSource),
     'the refresh overlay is held for at least five seconds');
-  assert(/PREDICT MY NEXT SEMESTER SCHEDULE/.test(roomSource)
+  assert(/Predict my next semester/.test(roomSource)
     && /data-gradesim-reveal/.test(roomSource)
-    && /CONGRATULATIONS \(or not\) THIS WILL BE YOUR SCHEDULE FOR AMIS/.test(roomSource),
+    && /Congratulations \(or not\), this will be your schedule for AMIS/.test(roomSource),
     'the reveal button shows the generated schedule');
   assert(/Download Schedule Image/.test(roomSource) && /gradesim-schedule\.png/.test(roomSource)
     && /scheduleImageDataUrl/.test(roomSource) && /data-gradesim-reveal-modal/.test(roomSource),
