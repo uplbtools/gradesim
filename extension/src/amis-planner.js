@@ -812,6 +812,9 @@
   }
 
   async function removeExistingCourses(state) {
+    if (enlistmentRows().some(row => /\b(ENLISTED|ENROLLED|FINALIZED)\b/.test(normalizeText(row.textContent)))) {
+      throw new Error('AMIS already has enlisted courses. Cancel them in AMIS yourself, then apply again. Nothing was changed.');
+    }
     if (await burstRemoveCourses(state)) return;
     const maxRemovals = 100;
     for (let attempt = 0; attempt < maxRemovals; attempt++) {
