@@ -21,12 +21,9 @@
     return stamp > 0 && now - stamp < APPLY_TTL_MS;
   }
 
+  // AMIS owns the apply state and clears a stale run itself. Room TBA only stops honouring it.
   function normalizeApplyState(state) {
-    if (state?.active && !isApplyActive(state)) {
-      Promise.resolve(chrome.storage.local.remove?.('amisApplySchedule')).catch(() => {});
-      return null;
-    }
-    return state || null;
+    return state?.active && !isApplyActive(state) ? null : state || null;
   }
 
   const normalizeText = value => String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();
