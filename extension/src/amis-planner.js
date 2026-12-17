@@ -772,13 +772,27 @@
   // the clear-wait is cheap, so an existing schedule costs about one round trip
   // instead of one per row. Anything left behind falls back to the verified
   // sequential loop, and `enlistmentIsEmpty()` still gates the Add phase.
+  const HELD_STATUS = /\b(ENLISTED|ENROLLED|FINALIZED|WAITLISTED)\b/;
+  const HELD_MESSAGE = 'AMIS already has enlisted courses. Cancel them in AMIS yourself, then apply again. Nothing was changed.';
+
+  // Enlisted rows only offer Cancel, so any Cancel in the panel means a held course.
+  function assertNoHeldCourses() {
+    const scope = enlistmentContainer();
+    if (!scope) return;
+    if (controlsIn(scope).some(control => controlHasLabel(control, 'CANCEL'))
+        || enlistmentRows().some(row => HELD_STATUS.test(normalizeText(row.textContent)))) {
+      throw new Error(HELD_MESSAGE);
+    }
+  }
+
   async function burstRemoveCourses(state) {
     const started = Date.now();
     const pressed = new Set();
     let clicked = 0;
     for (let round = 0; round < 3; round++) {
+      assertNoHeldCourses();
       const targets = enlistmentRows()
-        .map(row => ({ row, control: findRowButton(row, 'REMOVE') || findRowButton(row, 'CANCEL') }))
+        .map(row => ({ row, control: findRowButton(row, 'REMOVE') }))
         .filter(item => item.control);
       if (!targets.length) break;
       for (const { row, control } of targets) {
@@ -799,7 +813,7 @@
         return true;
       }
       // No Remove left to press but the panel text has not flipped yet.
-      if (!enlistmentRows().some(row => findRowButton(row, 'REMOVE') || findRowButton(row, 'CANCEL'))) break;
+      if (!enlistmentRows().some(row => findRowButton(row, 'REMOVE'))) break;
     }
     // The table cleared while we were polling: report it instead of falling back.
     if (clicked && await waitForEnlistmentClear(600)) {
@@ -812,20 +826,18 @@
   }
 
   async function removeExistingCourses(state) {
-    if (enlistmentRows().some(row => /\b(ENLISTED|ENROLLED|FINALIZED)\b/.test(normalizeText(row.textContent)))) {
-      throw new Error('AMIS already has enlisted courses. Cancel them in AMIS yourself, then apply again. Nothing was changed.');
-    }
+    assertNoHeldCourses();
     if (await burstRemoveCourses(state)) return;
     const maxRemovals = 100;
     for (let attempt = 0; attempt < maxRemovals; attempt++) {
       if (enlistmentIsEmpty()) return;
+      assertNoHeldCourses();
       const scope = enlistmentContainer();
       const rows = enlistmentRows();
-      const removalControls = [...removeControls(scope), ...controlsIn(scope).filter(control => controlHasLabel(control, 'CANCEL'))];
-      const row = rows.find(candidate => findRowButton(candidate, 'REMOVE') || findRowButton(candidate, 'CANCEL'))
+      const removalControls = removeControls(scope);
+      const row = rows.find(candidate => findRowButton(candidate, 'REMOVE'))
         || (removalControls.length === 1 && /\bBOOKMARKED\b/.test(normalizeText(scope?.textContent)) ? scope : null);
-      const remove = (row && (findRowButton(row, 'REMOVE') || findRowButton(row, 'CANCEL')))
-        || enlistmentAction('REMOVE') || enlistmentAction('CANCEL');
+      const remove = (row && findRowButton(row, 'REMOVE')) || enlistmentAction('REMOVE');
       if (!remove) {
         if (enlistmentIsEmpty()) return;
         // Cheap wait: either the table clears or another Remove becomes usable.
@@ -863,8 +875,7 @@
         const currentRow = (identity && currentRows.find(candidate => enrollmentCourseIdentity(candidate) === identity))
           || currentRows[0]
           || row;
-        const currentRemove = (currentRow && (findRowButton(currentRow, 'REMOVE') || findRowButton(currentRow, 'CANCEL')))
-          || enlistmentAction('REMOVE') || enlistmentAction('CANCEL');
+        const currentRemove = (currentRow && findRowButton(currentRow, 'REMOVE')) || enlistmentAction('REMOVE');
         if (!currentRemove) break;
         if (isDisabledControl(currentRemove)) {
           await waitForStep(() => !isDisabledControl(currentRemove) || currentRemove.isConnected === false, 400);
@@ -1563,6 +1574,8 @@
       if (prefetch?.course === topCourse) {
         result = await prefetch.result;
         prefetch = null;
+        // The table may have re-rendered since the prefetch, so look the row up again.
+        if (result) result = addResultFor(topCourse);
       }
       if (!result) {
         try { result = await filterCourseRows(topCourse); } catch { result = null; }

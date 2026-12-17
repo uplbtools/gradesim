@@ -224,6 +224,7 @@ function refreshAmisClasses(term, credentials) {
     }
     if (version !== amisSessionVersion) throw new Error('Your AMIS session changed. Try again.');
     if (!classes.length) throw new Error('AMIS returned no classes for this term.');
+    if (Number.isSafeInteger(totalRows) && classes.length < totalRows) throw new Error('AMIS returned only part of the class list. Try again.');
 
     const cache = { term: String(term), fetchedAt: Date.now(), names, classes };
     const beforeSave = Date.now();
