@@ -17,8 +17,8 @@
 
   function isApplyActive(state, now = Date.now()) {
     if (!state?.active) return false;
-    const startedAt = Number(state.startedAt);
-    return Number.isFinite(startedAt) && now - startedAt < APPLY_TTL_MS;
+    const stamp = Math.max(Number(state.startedAt) || 0, Number(state.updatedAt) || 0);
+    return stamp > 0 && now - stamp < APPLY_TTL_MS;
   }
 
   function normalizeApplyState(state) {

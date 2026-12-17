@@ -648,10 +648,10 @@ async function page(pages, tokenChange = false) {
     assert.deepStrictEqual(store.amisInstructors, cached, `HTTP ${status} failure must preserve cached amisInstructors`);
   }
 
-  // Regression: an apply with no recent heartbeat is marked inactive in room-tba.js and unlocks the page.
-  {
+  // Regression: an apply with no recent progress unlocks room-tba.js, but a long run that is still moving stays locked.
+  for (const live of [false, true]) {
     const staleStore = {
-      amisApplySchedule: { active: true, status: 'applying', startedAt: Date.now() - 3 * 60 * 1000, courses: [{ courseCode: 'CMSC 12', sections: ['A'] }] },
+      amisApplySchedule: { active: true, status: 'applying', startedAt: Date.now() - 3 * 60 * 1000, ...(live ? { updatedAt: Date.now() } : {}), courses: [{ courseCode: 'CMSC 12', sections: ['A'] }] },
     };
     const removedKeys = [];
     let ttlAnim;
@@ -696,6 +696,10 @@ async function page(pages, tokenChange = false) {
     vm.runInContext(source('room-tba'), ttlRoom);
     await new Promise(resolve => setTimeout(resolve, 10));
     if (ttlAnim) ttlAnim();
+    if (live) {
+      assert(staleStore.amisApplySchedule?.active, 'room-tba.js must keep an apply that is still making progress');
+      continue;
+    }
     assert(!staleStore.amisApplySchedule?.active, 'room-tba.js must release a stale amisApplySchedule');
     const lockOverlay = createdRoomNodes.find(n => n.className === 'lock-overlay');
     assert(lockOverlay && lockOverlay.hidden === true, 'stale amisApplySchedule must not lock Room TBA overlay');
