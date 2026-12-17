@@ -5,7 +5,7 @@ const fs = require('fs');
 const vm = require('vm');
 
 const popup = vm.createContext({ document: { addEventListener() {} } });
-for (const file of ['curriculum.js', 'requirements.js', 'popup.js']) {
+for (const file of ['curriculum.js', 'rules.js', 'requirements.js', 'popup.js']) {
   vm.runInContext(fs.readFileSync(require.resolve(`./src/${file}`), 'utf8'), popup, { filename: file });
 }
 const { parseAMISData, calculateGWA, lightSems, gwaOutlook } = popup;

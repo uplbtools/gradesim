@@ -1,8 +1,8 @@
-# Elbi GradeSim
+# Elbi GradeSim for UPLB AMIS
 
-Elbi GradeSim reads your AMIS grades to calculate your UPLB GWA. It shows your Latin honors standing and links to a course planner for mapping your path to graduation.
+Bring your UPLB AMIS grades and classes to [Elbi GradeSim](https://gradesim.uplb.tools) and [Room TBA](https://room-tba.uplb.tools). The extension pulls your records while you use AMIS and keeps all data in your browser.
 
-Not affiliated with UP. Unofficial estimate. INC/DRP may not reflect correctly. Always verify with the OUR.
+Not affiliated with UP. Unofficial estimate. INC and DRP grades can differ from official records. Always check with the OUR.
 
 ## Get it
 
@@ -10,21 +10,19 @@ Not affiliated with UP. Unofficial estimate. INC/DRP may not reflect correctly. 
 - [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/elbi-gradesim/), desktop and Android
 - [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/elbi-gradesim-uplb-gwa-/ebiakebpglddgmkdehdjiadnjgkmgnga)
 
-No extension? The web app at [gradesim.uplb.tools](https://gradesim.uplb.tools) does the same math with grades you import or type in.
+You can also use the web app at [gradesim.uplb.tools](https://gradesim.uplb.tools) directly by importing a file or typing grades by hand.
 
 ## What it does
 
-- Reads your grades from AMIS while you're logged in and computes your GWA
-- Shows your Latin honors standing and the average you need on your remaining units
-- Lists your grades by semester or year, with per-term scholar status
-- Lets you leave courses out of the GWA and record substitutions
-- Plans your remaining courses term by term on a curriculum map, using real prerequisites
-- Covers 30+ UPLB degree programs
-- Backs up and restores all your data as a JSON file, and clears it with one button
+- Syncs your AMIS grades to the Elbi GradeSim web app for GWA and honors tracking
+- Opens the curriculum planner for 30+ UPLB degree programs and GradeSim Wrapped on [gradesim.uplb.tools](https://gradesim.uplb.tools)
+- Adds an inline schedule planner inside AMIS so you can compare sections while browsing classes
+- Refreshes your current classes and professors in [Room TBA](https://room-tba.uplb.tools) from your AMIS session
+- Shows a quick GWA summary in the toolbar popup with links to GradeSim and Room TBA
 
 ## Privacy
 
-Your grades stay in your browser. The extension calls the AMIS grades API with your own login, keeps only the course fields it needs in `chrome.storage.local`, and sends nothing to any server. There are no analytics. It hands your grades to the web app only when you press Import there. Full policy at [gradesim.uplb.tools/privacy](https://gradesim.uplb.tools/privacy/).
+Your data stays in your browser. The extension calls the AMIS API with your own logged-in session and stores only the fields it needs in `chrome.storage.local`. It sends nothing to any server and runs no analytics. It passes grades to Elbi GradeSim or class data to Room TBA only when you trigger a sync there. Full policy at [gradesim.uplb.tools/privacy](https://gradesim.uplb.tools/privacy/).
 
 ## Build from source
 

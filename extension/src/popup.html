@@ -14,11 +14,11 @@
       <img class="plumbob" src="plumbob.svg" alt="">
       <div class="brand">
         <h1><a href="https://gradesim.uplb.tools" target="_blank" rel="noopener">Elbi GradeSim</a></h1>
-        <span class="byline">by UPLB Tools</span>
+        <a class="byline family" href="https://www.uplb.tools/" target="_blank" rel="noopener"><img src="uplb-tools.png" alt="" width="16" height="18">by UPLB Tools</a>
       </div>
       <div class="header-actions">
         <button id="helpBtn" class="theme-toggle" type="button" aria-haspopup="dialog" aria-label="Help" title="Help"><span data-icon="help"></span></button>
-        <button id="openTabBtn" class="header-btn primary" type="button" title="Open the GradeSim web app"><span data-icon="external"></span>Web app</button>
+        <button id="openTabBtn" class="header-btn primary" type="button" title="Open the GradeSim web app"><span data-icon="external"></span>Open GradeSim</button>
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Theme, system" title="Theme, system"></button>
       </div>
     </header>
@@ -33,15 +33,49 @@
     </div>
 
     <div id="noData" class="no-data hidden">
-      <p class="no-data-title">No grades yet</p>
+      <p id="noDataTitle" class="no-data-title">No grades yet</p>
       <p id="noDataHint" class="hint">Log in to AMIS in a tab, then press Refresh.</p>
       <div class="no-data-actions">
-        <button id="refreshBtn" class="btn btn-primary" type="button">Refresh</button>
+        <button id="refreshBtn" class="btn btn-primary" type="button">Refresh grades</button>
         <a href="https://amis.uplb.edu.ph" target="_blank" rel="noopener">Open AMIS</a>
       </div>
     </div>
 
     <div id="mainContent" class="hidden">
+      <section class="gwa-section card" aria-labelledby="gwaHeading">
+        <div class="gwa-hero">
+          <div class="gwa-hero-head">
+            <h2 id="gwaHeading">Latest semester GWA</h2>
+            <span id="latestSemTerm" class="gwa-hero-term"></span>
+          </div>
+          <div class="gwa-hero-main">
+            <span id="latestSemValue" class="gwa-hero-value">--.--</span>
+            <div id="latestSemMeta" class="gwa-hero-meta"></div>
+          </div>
+        </div>
+        <div class="gwa-secondary">
+          <span class="gwa-secondary-label">Overall GWA</span>
+          <span class="gwa-secondary-right">
+            <span id="currentGWA" class="gwa-value gwa-secondary-value">--.--</span>
+            <span id="overallMeta" class="gwa-secondary-meta"></span>
+          </span>
+        </div>
+        <div id="latestSemGwa" class="latest-sem-gwa" hidden></div>
+        <div id="honorStatus" class="honor-status"></div>
+        <p id="honorsNeed"></p>
+        <div id="gwaStats" class="gwa-stats"></div>
+        <div id="honorsGwa" class="gwa-stats"></div>
+        <p class="disclaimer">Unofficial estimate. Check with the OUR.</p>
+      </section>
+
+      <nav class="app-links" aria-label="Open in GradeSim">
+        <a href="https://gradesim.uplb.tools/?from=extension#grades" target="_blank" rel="noopener">Grades</a>
+        <a href="https://gradesim.uplb.tools/?from=extension#whatif" target="_blank" rel="noopener">Target</a>
+        <a href="https://gradesim.uplb.tools/?from=extension#planner" target="_blank" rel="noopener">Planner</a>
+        <a href="https://gradesim.uplb.tools/?from=extension#wrapped" target="_blank" rel="noopener">Wrapped</a>
+      </nav>
+
+      <details class="popup-tools"><summary>More in the extension</summary>
       <div class="tab-layout-grid">
         <div class="sidebar-column">
           <section class="card program-selector">
@@ -63,15 +97,7 @@
           </div>
 
           <section id="gradesTab" class="tab-content">
-              <section class="gwa-section" aria-labelledby="gwaHeading">
-                <h2 id="gwaHeading">GWA <span id="currentGWA" class="gwa-value">--.--</span></h2>
-                <div id="latestSemGwa" class="latest-sem-gwa"></div>
-                <div id="honorStatus" class="honor-status"></div>
-                <p id="honorsNeed"></p>
-                <p class="disclaimer">This is an unofficial estimate. Check it with the OUR.</p>
-                <div id="gwaStats" class="gwa-stats"></div>
-                <div id="honorsGwa" class="gwa-stats"></div>
-              </section>
+
 
             <div class="view-toggle" role="group" aria-label="Group grades">
               <button class="view-btn active" type="button" data-view="semester" aria-pressed="true">By sem</button>
@@ -209,6 +235,7 @@
           </section>
         </div>
       </div>
+    </details>
     </div>
 
     <div class="data-actions-footer">
@@ -345,6 +372,7 @@
   </footer>
 
   <script src="curriculum.js"></script>
+  <script src="rules.js"></script>
   <script src="requirements.js"></script>
   <script src="catalog.js"></script>
   <script src="scheduler.js"></script>

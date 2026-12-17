@@ -651,7 +651,7 @@ async function page(pages, tokenChange = false) {
     chrome: { storage: { local: { get: async () => ({ gradesData: { student_grades: {} }, amisInstructors: { names } }) } } },
     h: () => ({ click() {} }),
   });
-  for (const file of ['curriculum', 'requirements', 'popup']) vm.runInContext(source(file), backupContext);
+  for (const file of ['curriculum', 'rules', 'requirements', 'popup']) vm.runInContext(source(file), backupContext);
   backupContext.wireBackup();
   await buttons.exportBtn.click();
   const backup = JSON.parse(await backupBlob.text());
@@ -1179,5 +1179,140 @@ async function page(pages, tokenChange = false) {
     origin: 'https://gradesim.uplb.tools',
   });
 
-  console.log('amis-planner.test.js: extraction, pagination, hidden faculty, account changes, unified tabs, handoff, bridge sync, and failure handling pass');
+  // Regression: amisInstructors cache is preserved on AMIS page load and on 401/504/error refresh failures.
+  for (const status of [401, 504, 500]) {
+    const cached = { term: '1262', fetchedAt: Date.now() - 1000, names: { '1262|CMSC 12|A|LEC': ['CACHED PROF'] }, classes: [{ section: 'A' }] };
+    const store = { amisInstructors: cached };
+    let msgListener;
+    const elStub = () => ({ append() {}, attachShadow: elStub, setAttribute() {}, addEventListener() {}, remove() {}, querySelector() { return null; } });
+    const failCtx = vm.createContext({
+      URL, URLSearchParams, AbortSignal, setTimeout, setInterval() {},
+      location: { origin: 'https://amis.uplb.edu.ph', pathname: '/student/home' },
+      localStorage: { getItem: key => key === 'auth._token.local' ? 'Bearer synthetic-token' : null },
+      document: { createElement: elStub, documentElement: elStub() },
+      chrome: {
+        storage: { local: {
+          get: async () => store,
+          set: async value => Object.assign(store, value),
+          remove: async key => { delete store[key]; },
+        } },
+        runtime: { onMessage: { addListener: fn => { msgListener = fn; } } },
+      },
+      fetch: async () => ({ ok: false, status }),
+    });
+    vm.runInContext(source('amis-data'), failCtx);
+    vm.runInContext(source('amis-planner'), failCtx);
+    assert.deepStrictEqual(store.amisInstructors, cached, `page load must keep cached amisInstructors (status ${status})`);
+    const res = await new Promise(resolve => msgListener({ type: 'FETCH_INSTRUCTORS', term: 1262 }, {}, resolve));
+    assert.strictEqual(res.ok, false);
+    assert.deepStrictEqual(store.amisInstructors, cached, `HTTP ${status} failure must preserve cached amisInstructors`);
+  }
+
+  // Regression: an apply with no recent heartbeat is marked inactive in room-tba.js and unlocks the page.
+  {
+    const staleStore = {
+      amisApplySchedule: { active: true, status: 'applying', startedAt: Date.now() - 3 * 60 * 1000, courses: [{ courseCode: 'CMSC 12', sections: ['A'] }] },
+    };
+    const removedKeys = [];
+    let ttlAnim;
+    const hostBtn = { disabled: false, attrs: {}, style: { pointerEvents: '' }, getAttribute(k) { return this.attrs[k] ?? null; }, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
+    const connectSlot = { dataset: { term: '1262' }, attachShadow() { return makeRoomNode('shadow'); } };
+    const createdRoomNodes = [];
+    function makeRoomNode(tag) {
+      const node = {
+        tagName: tag.toUpperCase(), attrs: {}, dataset: {}, style: {}, hidden: false, disabled: false, textContent: '', className: '',
+        append(...kids) { this.children = (this.children || []).concat(kids); },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k] ?? null; },
+        addEventListener() {},
+        focus() {},
+      };
+      createdRoomNodes.push(node);
+      return node;
+    }
+    const ttlRoom = vm.createContext({
+      document: {
+        createElement: makeRoomNode,
+        head: makeRoomNode('head'),
+        documentElement: { dataset: {} },
+        querySelector: () => null,
+        querySelectorAll: sel => sel === '[data-amis-connect]' ? [connectSlot] : sel.includes('button') ? [hostBtn] : [],
+      },
+      requestAnimationFrame: cb => { ttlAnim = cb; },
+      setTimeout, clearTimeout, setInterval() {},
+      MutationObserver: class { observe() {} },
+      chrome: {
+        storage: {
+          local: {
+            get: async () => ({ ...staleStore }),
+            remove: async key => { removedKeys.push(key); delete staleStore[key]; },
+            set: async val => Object.assign(staleStore, val),
+          },
+          onChanged: { addListener() {} },
+        },
+      },
+    });
+    vm.runInContext(source('amis-data'), ttlRoom);
+    vm.runInContext(source('room-tba'), ttlRoom);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    if (ttlAnim) ttlAnim();
+    assert(!staleStore.amisApplySchedule?.active, 'room-tba.js must release a stale amisApplySchedule');
+    const lockOverlay = createdRoomNodes.find(n => n.className === 'lock-overlay');
+    assert(lockOverlay && lockOverlay.hidden === true, 'stale amisApplySchedule must not lock Room TBA overlay');
+    assert.strictEqual(hostBtn.disabled, false, 'host controls must stay unlocked when apply state is stale');
+  }
+
+  // Regression: an apply with no recent heartbeat does not resume in amis-planner.js on the enrollment page.
+  {
+    const staleStore = {
+      amisApplySchedule: { active: true, status: 'applying', startedAt: Date.now() - 3 * 60 * 1000, courses: [{ courseCode: 'CMSC 12', sections: ['A'] }] },
+    };
+    const removedKeys = [];
+    const createdNodes = [];
+    function makeAmisNode(tag) {
+      const node = {
+        tagName: tag.toUpperCase(), attrs: {}, style: {}, hidden: false, disabled: false, textContent: '', className: '',
+        children: [],
+        append(...kids) { this.children.push(...kids); },
+        attachShadow() { return makeAmisNode('shadow'); },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k] ?? null; },
+        removeAttribute(k) { delete this.attrs[k]; },
+        addEventListener() {},
+        querySelector(sel) {
+          if (sel === '[data-gradesim-apply-overlay]') return createdNodes.find(n => n.attrs['data-gradesim-apply-overlay']) || null;
+          return null;
+        },
+        remove() {},
+        focus() {},
+      };
+      createdNodes.push(node);
+      return node;
+    }
+    const ttlAmis = vm.createContext({
+      URL, URLSearchParams, AbortSignal, setTimeout, setInterval() {},
+      location: { origin: 'https://amis.uplb.edu.ph', pathname: '/student/enrollment' },
+      localStorage: { getItem: key => key === 'auth._token.local' ? 'Bearer synthetic-token' : null },
+      document: { createElement: makeAmisNode, documentElement: makeAmisNode('html') },
+      chrome: {
+        storage: {
+          local: {
+            get: async () => ({ ...staleStore }),
+            remove: async key => { removedKeys.push(key); delete staleStore[key]; },
+            set: async val => Object.assign(staleStore, val),
+          },
+          onChanged: { addListener() {} },
+        },
+        runtime: { onMessage: { addListener() {} } },
+      },
+      fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+    });
+    vm.runInContext(source('amis-data'), ttlAmis);
+    vm.runInContext(source('amis-planner'), ttlAmis);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert(!staleStore.amisApplySchedule?.active, 'amis-planner.js must release a stale amisApplySchedule');
+    assert(!createdNodes.some(n => n.attrs['data-gradesim-apply-overlay']), 'stale amisApplySchedule must not mount apply overlay');
+  }
+
+  console.log('amis-planner.test.js: extraction, pagination, hidden faculty, account changes, unified tabs, handoff, bridge sync, TTL auto-clear, cache preservation, and failure handling pass');
 })().catch(error => { console.error(error); process.exit(1); });

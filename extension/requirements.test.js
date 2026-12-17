@@ -279,3 +279,8 @@ assert.deepStrictEqual(lightSems([
   assert.ok(['SOIL 101', 'SOIL 199'].every(code => soil.some(c => c.code === code)));
   assert.ok(soil.filter(c => c.options).every(c => c.options.includes('SOIL 142')));
 }
+
+const { semesterScholar } = require('./src/requirements.js');
+assert.strictEqual(semesterScholar({ gwa: 1.25, totalUnits: 3 }), 'University Scholar GWA');
+assert.strictEqual(semesterScholar({ gwa: 1.25, totalUnits: 15 }), 'University Scholar');
+assert.strictEqual(semesterScholar({ gwa: 1.25, totalUnits: 15, hasFailOrInc: true }), null);
