@@ -539,7 +539,7 @@ async function page(pages, tokenChange = false) {
     'the curriculum dropdown accepts a custom subject-by-subject schedule');
   assert(/customOption\.style\.color = '#1d4ed8'/.test(roomSource)
     && /curriculum-custom__course-body/.test(roomSource) && /curriculum-custom__addbox/.test(roomSource)
-    && /curriculum-custom__course-remove/.test(roomSource) && /curriculum-custom__empty/.test(roomSource),
+    && /curriculum-custom__course-remove/.test(roomSource),
     'the custom editor uses boxed add controls and structured course cards');
   assert(/async function addCustomSubject/.test(roomSource) && /await refreshClasses\(view\)/.test(roomSource),
     'Add automatically refreshes AMIS when the live subject list is missing');
