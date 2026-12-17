@@ -14,10 +14,10 @@ Source for the Elbi GradeSim browser extension. Start with the [main README](../
 | `fetchedAt` | Time of the last good fetch, in ms |
 | `lastError` | `'not-logged-in'`, `'amis-error'` or `null` |
 | `enlisted` | `{ <termId>: [[course code, section, type]] }` for the sem in session and the one being enlisted, from `/api/students/enlistments`. Bookmarked classes are left out |
-| `amisInstructors` | `{ term, fetchedAt, names, classes }`: the compact AMIS class list and instructor names used by the planner and Room TBA handoff |
-| `amisClassRefresh` | `{ state: 'refreshing' \| 'done' \| 'error', term, at, count?, pages?, ms?, error? }`, the small progress record the planner uses to update its refresh status without blocking |
-| `amisClassMeta` | `{ term, fetchedAt, count, pages }`, the small pointer used to reuse the class cache on AMIS load without reading the full list |
-| `gradesimTabPrograms` | `{ <tabId>: { program, at } }`, the programme chosen in each AMIS planner tab; promoted to `selectedProgram` when that AMIS tab closes |
+| `amisInstructors` | `{ term, fetchedAt, names, classes }`, the compact AMIS class list and instructor names used by the planner and Room TBA handoff |
+| `amisClassRefresh` | `{ state, term, at, count?, pages?, ms?, error? }`, the small progress record the planner reads to show refresh status |
+| `amisClassMeta` | `{ term, fetchedAt, count, pages }`, a small pointer that lets AMIS reuse the class cache without reading the full list |
+| `gradesimTabPrograms` | `{ <tabId>: { program, at } }`, the programme chosen in each AMIS planner tab. It becomes `selectedProgram` when that AMIS tab closes |
 
 It skips the automatic fetch when `fetchedAt` is under an hour old. The popup's Refresh button sends `{ type: 'FETCH_GRADES', force: true }` to the open AMIS tab, which fetches right away and replies with `{ ok, lastError, fetchedAt }`.
 
@@ -54,6 +54,6 @@ The class list is cached in `chrome.storage.local`. A full AMIS load reuses it; 
 
 Grades never cross `postMessage` through AMIS: the embedded GradeSim planner reads `gradesData` directly from extension storage via `externally_connectable` (Chromium) or `bridge.js` (`all_frames: true` on Firefox) and syncs planner edits (`GRADESIM_SAVE_PLAN`) back to local storage. Only non-sensitive handoff data (`term`, course `codes`, `program`, and encoded Room TBA `plan`) crosses the AMIS bridge.
 
-GradeSim reads instructor display names that AMIS makes available to your session. It respects hidden faculty rows. On Room TBA, press **Refresh professors from AMIS** with an AMIS tab open. Names are shown for an hour after a fetch; a failed refresh keeps the last good list, and a logout clears it. Names stay in extension storage and extension-rendered display slots. They aren't added to account-synced notes, share links, calendar exports or timetable images. The AMIS token is passed to the extension's background worker for the request and is never written to storage.
+GradeSim reads instructor display names that AMIS makes available to your session. It respects hidden faculty rows. On Room TBA, press **Refresh professors from AMIS** with an AMIS tab open. Names are shown for an hour after a fetch. A failed refresh keeps the last good list, and a logout clears it. Names stay in extension storage and extension-rendered display slots. They aren't added to account-synced notes, share links, calendar exports or timetable images. The AMIS token is passed to the extension's background worker for the request and is never written to storage.
 
 The Room TBA content script runs on `https://room-tba.uplb.tools/*`, including the AMIS planner frame. Both `/amis-planner` routes allow framing only by `https://amis.uplb.edu.ph`. An **Open in a new tab** link is available if your browser blocks embedding.

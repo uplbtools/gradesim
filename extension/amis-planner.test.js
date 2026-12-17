@@ -673,6 +673,12 @@ async function page(pages, tokenChange = false) {
   assert(/function fireAddRequest\(/.test(applyAutomation), 'Add is clicked without blocking on the response');
   assert(/function addCandidates\(/.test(applyAutomation) === false, 'the broad-search candidate scan is gone');
   assert(/function burstRemoveCourses\(/.test(applyAutomation), 'existing courses are removed in one burst');
+  assert(/async function removeExistingCourses\(state\) \{\n    assertNoHeldCourses\(\);/.test(applyAutomation)
+    && (applyAutomation.match(/^\s+assertNoHeldCourses\(\);$/gm) || []).length >= 3
+    && /controlsIn\(scope\)\.some\(control => controlHasLabel\(control, 'CANCEL'\)\)/.test(applyAutomation),
+    'held courses stop the apply before anything is removed and are rechecked before every removal round');
+  assert(!/findRowButton\([^)]*'CANCEL'\)|enlistmentAction\('CANCEL'\)/.test(applyAutomation),
+    'apply never presses Cancel, which only enlisted courses offer');
   assert(/function removalWorkload\(/.test(applyAutomation), 'removal polling uses a cheap counter');
   assert(/function waitForEnlistmentClear\(/.test(applyAutomation), 'removal waits for the table to clear');
   assert(/if \(removalWorkload\(\) > 0\) return false/.test(applyAutomation), 'emptiness still rejects a live Remove');
@@ -868,6 +874,7 @@ async function page(pages, tokenChange = false) {
   let bgFetchCalls = 0;
   let bgFetchPages = [];
   let bgFetchStatus = 200;
+  let bgTotal = null;
   let bgFetchToken = 'Bearer synthetic-token';
   let bgRejectLargePage = false;
   let bgTabs = [];
@@ -893,7 +900,7 @@ async function page(pages, tokenChange = false) {
     if (bgFetchStatus !== 200) return { ok: false, status: bgFetchStatus };
     const page = Number(parsed.searchParams.get('page')) - 1;
     if (!bgFetchPages[page]) return { ok: false, status: 500 };
-    return { ok: true, status: 200, json: async () => ({ classes: { data: bgFetchPages[page], last_page: bgFetchPages.length } }) };
+    return { ok: true, status: 200, json: async () => ({ classes: { data: bgFetchPages[page], last_page: bgFetchPages.length, ...(bgTotal ? { total: bgTotal } : {}) } }) };
   };
   const bgCtx = vm.createContext({
     URL, URLSearchParams, AbortController, setTimeout, clearTimeout,
@@ -1047,6 +1054,18 @@ async function page(pages, tokenChange = false) {
   assert.strictEqual(fallback.count, 1);
   assert(bgFetchCalls >= 3, 'a rejected large page is retried at 10,000 rows');
   bgRejectLargePage = false;
+
+  // A capped page that reports more rows than it sent must not replace the cache.
+  const beforeTruncated = bgStore.amisInstructors;
+  bgFetchPages = [[bgRow]];
+  bgTotal = 5;
+  const truncated = await sendBackground({
+    type: 'AMIS_INSTRUCTORS_REFRESH', term: 1255, wait: true,
+    token: 'Bearer synthetic-token', sessionId: 'session-1',
+  }, { url: 'https://amis.uplb.edu.ph/student/enrollment' });
+  assert.strictEqual(truncated.ok, false, 'a partial class list is rejected');
+  assert.strictEqual(bgStore.amisInstructors, beforeTruncated, 'a partial class list keeps the old cache');
+  bgTotal = null;
 
   // Two tabs asking for the same term share one background fetch.
   bgFetchPages = [[bgRow]];
@@ -1203,10 +1222,10 @@ async function page(pages, tokenChange = false) {
     assert.deepStrictEqual(store.amisInstructors, cached, `HTTP ${status} failure must preserve cached amisInstructors`);
   }
 
-  // Regression: an apply with no recent heartbeat is marked inactive in room-tba.js and unlocks the page.
-  {
+  // Regression: an apply with no recent progress unlocks room-tba.js, but a long run that is still moving stays locked.
+  for (const live of [false, true]) {
     const staleStore = {
-      amisApplySchedule: { active: true, status: 'applying', startedAt: Date.now() - 3 * 60 * 1000, courses: [{ courseCode: 'CMSC 12', sections: ['A'] }] },
+      amisApplySchedule: { active: true, status: 'applying', startedAt: Date.now() - 3 * 60 * 1000, ...(live ? { updatedAt: Date.now() } : {}), courses: [{ courseCode: 'CMSC 12', sections: ['A'] }] },
     };
     const removedKeys = [];
     let ttlAnim;
@@ -1251,7 +1270,11 @@ async function page(pages, tokenChange = false) {
     vm.runInContext(source('room-tba'), ttlRoom);
     await new Promise(resolve => setTimeout(resolve, 10));
     if (ttlAnim) ttlAnim();
-    assert(!staleStore.amisApplySchedule?.active, 'room-tba.js must release a stale amisApplySchedule');
+    if (live) {
+      assert(staleStore.amisApplySchedule?.active, 'room-tba.js must keep an apply that is still making progress');
+      continue;
+    }
+    assert(!removedKeys.includes('amisApplySchedule'), 'room-tba.js leaves the apply state for AMIS to clear');
     const lockOverlay = createdRoomNodes.find(n => n.className === 'lock-overlay');
     assert(lockOverlay && lockOverlay.hidden === true, 'stale amisApplySchedule must not lock Room TBA overlay');
     assert.strictEqual(hostBtn.disabled, false, 'host controls must stay unlocked when apply state is stale');
