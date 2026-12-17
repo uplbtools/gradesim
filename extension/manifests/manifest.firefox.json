@@ -41,6 +41,7 @@
   },
   "background": {
     "scripts": [
+      "amis-data.js",
       "background.js"
     ]
   },
@@ -72,10 +73,25 @@
       ],
       "js": [
         "amis-data.js",
+        "catalog.js",
+        "curriculum.js",
+        "planner-schedule.js",
         "room-tba.js"
       ],
       "run_at": "document_idle",
       "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "media/drumroll.mp3",
+        "media/heartbeat.mp3",
+        "media/clap.mp3"
+      ],
+      "matches": [
+        "https://room-tba.uplb.tools/*"
+      ]
     }
   ]
 }
