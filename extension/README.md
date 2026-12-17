@@ -17,6 +17,7 @@ Source for the Elbi GradeSim browser extension. Start with the [main README](../
 | `amisInstructors` | `{ term, fetchedAt, names, classes }`, the compact AMIS class list and instructor names used by the planner and Room TBA handoff |
 | `amisClassRefresh` | `{ state, term, at, count?, pages?, ms?, error? }`, the small progress record the planner reads to show refresh status |
 | `amisClassMeta` | `{ term, fetchedAt, count, pages }`, a small pointer that lets AMIS reuse the class cache without reading the full list |
+| `gradesimTabPrograms` | `{ <tabId>: { program, at } }`, the programme chosen in each AMIS planner tab. It becomes `selectedProgram` when that AMIS tab closes |
 
 It skips the automatic fetch when `fetchedAt` is under an hour old. The popup's Refresh button sends `{ type: 'FETCH_GRADES', force: true }` to the open AMIS tab, which fetches right away and replies with `{ ok, lastError, fetchedAt }`.
 
@@ -48,6 +49,8 @@ Programs live in `src/curriculum.js` and the AMIS course catalog in `src/catalog
 ## Planners in AMIS
 
 While you're logged into AMIS, press **Open planner** to open a two-tab dialog inside AMIS with GradeSim's **Course planner** (`https://gradesim.uplb.tools/amis-planner/`) and Room TBA's **Class schedule** (`https://room-tba.uplb.tools/amis-planner`). The extension remembers your last opened tab in `amisPlannerTab` (defaulting to the Course planner) and keeps both planners linked so courses move between them without leaving the dialog. Planning doesn't enlist or drop classes.
+
+The class list is cached in `chrome.storage.local`. A full AMIS load reuses it; only **Refresh classes from AMIS**, a missing term cache, or a cache older than 15 minutes when you press **Create a Schedule** fetches a new list. The post-Create refresh runs silently in the background. The explicit refresh shows the red timetable wait grid with a stopwatch. Repositioning a block or refreshing classes reconciles the plan with AMIS's parent links, so a lecture and its CPT/lab stay together. Create a Schedule is one Undo step. `FE`/`FE 1..N` prioritize the degree prefix, then languages and other subjects with no prerequisites, then subjects whose prerequisites are already satisfied by earlier curriculum terms; `MAJ`/`MAJ 1..N` make the degree prefix the highest-probability pick (for example CMSC 165 for BSCS) while still drawing from related categories such as PSY, HIST and SOSC, and fall back to FE. GEs, 200+ master's subjects, theses, special topics/problems, practicum, internship and seminars are never chosen. The generated list shows course codes only. The programme chosen in the planner is remembered per AMIS tab and becomes the saved default only when that AMIS tab closes.
 
 Grades never cross `postMessage` through AMIS: the embedded GradeSim planner reads `gradesData` directly from extension storage via `externally_connectable` (Chromium) or `bridge.js` (`all_frames: true` on Firefox) and syncs planner edits (`GRADESIM_SAVE_PLAN`) back to local storage. Only non-sensitive handoff data (`term`, course `codes`, `program`, and encoded Room TBA `plan`) crosses the AMIS bridge.
 
