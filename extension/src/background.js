@@ -60,7 +60,10 @@ function cleanAmisCredentials(value) {
 function setAmisSession(next) {
   const previous = amisSession;
   const changed = Boolean(next?.token) !== Boolean(previous?.token) || Boolean(next && previous && next.token !== previous.token);
-  if (changed) amisSessionVersion += 1;
+  if (changed) {
+    amisSessionVersion += 1;
+    amisLastSuccess = null;
+  }
   if (!next || (previous && next.token !== previous.token)) {
     try { amisRefresh?.controller.abort(AMIS_REPLACED_ERROR); } catch { /* optional */ }
   }
@@ -247,6 +250,7 @@ function refreshAmisClasses(term, credentials) {
     const result = {
       ok: true, term, count: classes.length, pages: lastPage, ms: totalMs, timings, source: 'background',
     };
+    if (version !== amisSessionVersion) throw AMIS_REPLACED_ERROR;
     amisLastSuccess = { term, at: Date.now(), result };
     const overlapFactor = pageSize > AMIS_FALLBACK_PAGE_SIZE ? 0.35 : 1;
     const nextEstimateMs = Math.max(

@@ -5,18 +5,18 @@ const source = name => fs.readFileSync(`${__dirname}/src/${name}.js`, 'utf8');
 
 async function page(pages, tokenChange = false) {
   const store = {};
-  let listener;
+  let listener, pollToken;
   let token = 'Bearer synthetic-token';
   const element = () => ({ append() {}, attachShadow: element, setAttribute() {}, addEventListener() {} });
   const context = {
-    URL, URLSearchParams, AbortSignal, setTimeout, setInterval() {},
+    URL, URLSearchParams, AbortSignal, setTimeout, setInterval(fn, ms) { if (ms === 2000) pollToken = fn; },
     localStorage: { getItem: key => key === 'auth._token.local' ? token : null },
     document: { createElement: element, documentElement: element() },
     chrome: {
       storage: { local: {
         get: async () => store,
         set: async value => Object.assign(store, value),
-        remove: async key => { delete store[key]; },
+        remove: async keys => { for (const key of [keys].flat()) delete store[key]; },
       } },
       runtime: { onMessage: { addListener: fn => { listener = fn; } } },
     },
@@ -30,8 +30,13 @@ async function page(pages, tokenChange = false) {
   };
   vm.createContext(context);
   vm.runInContext(source('amis-data'), context);
-  vm.runInContext(source('amis-planner'), context);
-  return { store, data: context.GradeSimAmis, refresh: term => new Promise(resolve => listener({ type: 'FETCH_INSTRUCTORS', term }, {}, resolve)) };
+  vm.runInContext(source('amis-planner').replace('void resumeApplySchedule();',
+    'globalThis.bestAddFor = bestAddFor; void resumeApplySchedule();'), context);
+  return {
+    store, data: context.GradeSimAmis, bestAddFor: context.bestAddFor,
+    changeToken(value) { token = value; pollToken(); },
+    refresh: term => new Promise(resolve => listener({ type: 'FETCH_INSTRUCTORS', term }, {}, resolve)),
+  };
 }
 
 (async () => {
@@ -53,6 +58,27 @@ async function page(pages, tokenChange = false) {
     class_dates: [{ date: 'M', start_time: '7:00AM', end_time: '10:00AM', faculty: faculty('SYNTHETIC TEACHER') }] }));
   assert(sent.includes('7:00AM') && sent.includes('"A-1L"') && sent.includes('"LEC"'));
   assert(!/SYNTHETIC|private-user-id|faculties/.test(sent), 'offerings carry no faculty data');
+
+  const add = (textContent, previousElementSibling) => ({
+    textContent: 'Add', closest: () => ({ textContent, previousElementSibling }),
+  });
+  const plan = { courseCode: 'CHEM 32', lectureSection: 'T-1' };
+  const exact = add('CHEM 32 T-1');
+  assert.strictEqual(p.bestAddFor([add('CHEM 32 T-1L'), exact], plan).add, exact);
+  assert.strictEqual(p.bestAddFor([add('CHEM 32 T-11')], plan), null);
+  assert.strictEqual(p.bestAddFor([add('CHEM 32.1 T-1')], plan), null);
+  assert.strictEqual(p.bestAddFor([add('CHEM 32 T-2', exact.closest())], plan), null);
+  const spanning = { ...exact.closest(), querySelector: () => ({ rowSpan: 2 }) };
+  assert(p.bestAddFor([add('Add', spanning)], plan));
+  assert.strictEqual(p.bestAddFor([add('CHEM 32 T-2', spanning)], plan), null);
+  assert.strictEqual(p.bestAddFor([add('T-1L Add', spanning)], plan), null);
+  assert(p.bestAddFor([add('CHEM 32 T1L')], { ...plan, lectureSection: 'T-1L' }));
+  assert(p.bestAddFor([add('CHEM 32 T-1L')], { ...plan, lectureSection: 'T1L' }));
+
+  p.changeToken('synthetic-token');
+  assert(p.store.amisInstructors, 'the same token without its Bearer prefix retains the cache');
+  p.changeToken('Bearer another-account');
+  assert.strictEqual(p.store.amisInstructors, undefined, 'a different login clears instructor names');
 
   p = await page([[row], null]);
   assert.strictEqual((await p.refresh(1262)).ok, false);
@@ -557,6 +583,14 @@ async function page(pages, tokenChange = false) {
     { url: 'https://room-tba.uplb.tools/planner' });
   assert.strictEqual(reused.reused, true);
   assert.strictEqual(bgFetchCalls, fetchCountBeforeReuse, 'a just-finished refresh is reused instead of downloaded again');
+
+  bgFetchToken = 'Bearer new-session';
+  delete bgStore.amisInstructors;
+  const switched = await sendBackground({
+    type: 'AMIS_INSTRUCTORS_REFRESH', term: 1260, wait: true, token: bgFetchToken,
+  }, { url: 'https://amis.uplb.edu.ph/student/enrollment' });
+  assert.strictEqual(switched.ok, true);
+  assert(bgStore.amisInstructors, 'a new session must fetch rather than reuse the previous refresh result');
 
   // A failed refresh keeps the last good cache.
   bgStore.amisInstructors = { term: '1262', fetchedAt: 1, names: {}, classes: [{ section: 'OLD' }] };

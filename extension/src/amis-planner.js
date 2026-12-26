@@ -22,16 +22,22 @@
   let live = null;
   // The class cache must survive AMIS page loads: schedule generation on the
   // planner reads it, so wiping it here emptied every schedule run.
-  let previousToken = localStorage.getItem('auth._token.local');
+  let previousToken = authToken();
   let liveSender = null;
   chrome.storage.onChanged?.addListener((changes, areaName) => {
     if (areaName === 'local' && changes.amisInstructors) liveSender?.();
   });
 
-  async function get(path) {
+  function authToken() {
     const token = localStorage.getItem('auth._token.local');
-    if (!token || token === 'false') throw new Error('Log in to AMIS, then try again.');
-    const headers = { Accept: 'application/json', Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}` };
+    if (!token || token === 'false') return null;
+    return token.startsWith('Bearer ') ? token : `Bearer ${token}`;
+  }
+
+  async function get(path) {
+    const token = authToken();
+    if (!token) throw new Error('Log in to AMIS, then try again.');
+    const headers = { Accept: 'application/json', Authorization: token };
     const session = localStorage.getItem('x-session-id');
     if (session) headers['X-Session-Id'] = session;
     const response = await fetch(`${BASE}${path}`, { headers, credentials: 'include', signal: AbortSignal.timeout(30000) });
@@ -46,7 +52,7 @@
   // worker so the multi-megabyte class list never blocks this page.
   async function fetchInstructorsLocally(term) {
     const started = Date.now();
-    const token = localStorage.getItem('auth._token.local');
+    const token = authToken();
     const names = Object.create(null);
     const classes = [];
     for (let page = 1; ; page++) {
@@ -63,7 +69,7 @@
       if (page === last) break;
       await new Promise(resolve => setTimeout(resolve, 400));
     }
-    if (token !== localStorage.getItem('auth._token.local')) throw new Error('Your AMIS session changed. Try again.');
+    if (token !== authToken()) throw new Error('Your AMIS session changed. Try again.');
     const fetchedAt = Date.now();
     live = { term: Number(term), classes, fetchedAt };
     // Only replace the cache after every page succeeded. Removing it first
@@ -80,8 +86,8 @@
   }
 
   function classCredentials() {
-    const token = localStorage.getItem('auth._token.local');
-    if (!token || token === 'false') return null;
+    const token = authToken();
+    if (!token) return null;
     return { token, sessionId: localStorage.getItem('x-session-id') || '' };
   }
 
@@ -1211,8 +1217,9 @@
       let row = rowCandidateFor(add);
       let score = addRowMatchScore(row, course);
       // Rowspan layouts put the course code on the row above the Add cell.
-      if (score < 0 && row?.previousElementSibling) {
-        const above = row.previousElementSibling;
+      const above = row?.previousElementSibling;
+      if (score < 0 && above?.querySelector?.('td[rowspan],th[rowspan]')?.rowSpan > 1
+          && enrollmentRowText(row) === buttonText(add)) {
         const aboveScore = addRowMatchScore(above, course);
         if (aboveScore >= 0) { row = above; score = aboveScore; }
       }
@@ -1470,17 +1477,17 @@
 
   function containsWholeValue(text, value) {
     const escaped = String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-    return new RegExp(`(^|[^A-Z0-9])${escaped}(?=$|[^A-Z0-9])`, 'i').test(text);
+    return new RegExp(`(^|[^A-Z0-9])${escaped}(?=$|[^A-Z0-9.])`, 'i').test(text);
   }
 
   function containsWholeSection(text, value) {
     const escaped = String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
     if (new RegExp(`(^|[^A-Z0-9-])${escaped}(?=$|[\\s,;()/:])`, 'i').test(text)) return true;
     // Tolerate AMIS variants such as "T1L" for "T-1L".
-    const squash = item => String(item || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const squash = item => normalizeText(item).replace(/-/g, '');
     const target = squash(value);
     if (target.length < 2) return false;
-    return squash(text).includes(target);
+    return text.split(/[\s,;()/:]+/).some(part => squash(part) === target);
   }
 
   function enrollmentRowText(row) {
@@ -1844,26 +1851,18 @@
   });
 
   setInterval(() => {
-    const token = localStorage.getItem('auth._token.local');
+    const token = authToken();
     if (token !== previousToken) {
-      const switchedAccount = Boolean(token && token !== 'false'
-        && previousToken && previousToken !== 'false');
-      previousToken = token;
-      live = null;
-      if (token && token !== 'false') {
-        if (switchedAccount) {
-          // Never reuse the previous account's class cache or instructor names.
-          chrome.storage.local.remove(['amisInstructors', 'amisClassMeta', 'amisClassRefresh']);
-          try { chrome.runtime.sendMessage?.({ type: 'AMIS_CLASS_CREDENTIALS', token: '' })?.catch?.(() => {}); } catch { /* optional */ }
-        }
-        // A login is a new AMIS session: refresh only if this term has no cache.
-        void autoRefreshClassesOnLoad();
-      } else {
+      if (previousToken) {
+        // A different token can belong to another account.
         chrome.storage.local.remove(['amisInstructors', 'amisClassMeta', 'amisClassRefresh']);
         try { chrome.runtime.sendMessage?.({ type: 'AMIS_CLASS_CREDENTIALS', token: '' })?.catch?.(() => {}); } catch { /* optional */ }
       }
+      previousToken = token;
+      live = null;
+      if (token) void autoRefreshClassesOnLoad();
     }
-    launcher.hidden = !token || token === 'false';
+    launcher.hidden = !token;
   }, 2000);
 
   const validTerm = term => Number.isSafeInteger(Number(term)) && Number(term) >= 1000 && Number(term) <= 9999;
@@ -1916,7 +1915,7 @@
   root.append(style);
   const launcher = element('button', 'Open planner');
   launcher.className = 'launch';
-  launcher.hidden = !previousToken || previousToken === 'false';
+  launcher.hidden = !previousToken;
   root.append(launcher);
   document.documentElement.append(host);
 
