@@ -5298,6 +5298,14 @@ const UPLB_PROGRAMS = {
       "PHLO 200"
     ]
   },
+  "BSS": {
+    "code": "BSS",
+    "name": "Bachelor of Sports Science",
+    "college": "CAS",
+    "collegeName": "College of Arts and Sciences",
+    "available": false,
+    "majorCourses": []
+  },
   "AASS": {
     "code": "AASS",
     "name": "Associate in Arts (Sports Studies)",
