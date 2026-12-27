@@ -174,14 +174,19 @@ function createPopupEnv(initialStore = {}, tabQueryImpl = async () => [], sendMe
 }
 
 (async () => {
-  // 1. Static hygiene checks: no innerHTML/outerHTML/insertAdjacentHTML, no uplbtools.me comments, collapsed tools, app links.
+  // 1. Static hygiene checks: no innerHTML/outerHTML/insertAdjacentHTML, no interpuncts, no uplbtools.me comments, collapsed tools, app links.
   for (const file of ['popup.js', 'components.js', 'room-tba.js', 'amis-planner.js']) {
-    assert(!/\.\s*(innerHTML|outerHTML|insertAdjacentHTML)\b/.test(readSrc(file)), `${file} must not use dynamic HTML assignment`);
+    const src = readSrc(file);
+    assert(!/\.\s*(innerHTML|outerHTML|insertAdjacentHTML)\b/.test(src), `${file} must not use dynamic HTML assignment`);
+    assert(!src.includes('·'), `${file} must not contain interpuncts`);
   }
+  assert(!readSrc('popup.html').includes('·'), 'popup.html must not contain interpuncts');
   assert(!readSrc('popup.css').includes('uplbtools.me'), 'popup.css must not reference uplbtools.me');
   assert(!readSrc('tokens.css').includes('uplbtools.me'), 'tokens.css must not reference uplbtools.me');
 
   const html = readSrc('popup.html');
+  assert(html.includes('id="wrappedUnits"'), 'Wrapped sem card units toggle must exist');
+  assert(html.includes('id="simpleCardUnits"'), 'Grades card units toggle must exist');
   assert(html.includes('<details class="popup-tools">'), 'old popup tools must stay collapsed by default');
   assert(!html.includes('<details class="popup-tools" open'), 'old popup tools must not be open by default');
   assert(html.includes('id="openTabBtn"'), 'Open GradeSim button must exist');

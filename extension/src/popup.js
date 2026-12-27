@@ -469,7 +469,7 @@ function unitsPassedStat(courses) {
   if (u.hk > 0 || u.hkRequired > 0 || u.nstp > 0 || u.nstpRequired > 0) {
     const hkText = u.hkRequired ? `${u.hk}/${u.hkRequired}` : String(u.hk);
     const nstpText = u.nstpRequired ? `${u.nstp}/${u.nstpRequired}` : String(u.nstp);
-    row.append(h('p', { class: 'hint non-gwa-units' }, `HK ${hkText} · NSTP ${nstpText} (not in GWA)`));
+    row.append(h('p', { class: 'hint non-gwa-units' }, `HK ${hkText}, NSTP ${nstpText} (not in GWA)`));
   }
   return row;
 }
@@ -527,10 +527,10 @@ function displayGradesData(courses) {
     const parts = [];
     if (totalUnits > 0) parts.push(unitsText(totalUnits));
     if (honor) parts.push(`${honor.name} track`);
-    overallMetaEl.textContent = parts.join(' · ');
+    overallMetaEl.textContent = parts.join(', ');
   }
 
-  $('latestSemGwa').replaceChildren(latestSem && stat('Latest sem GWA', latestSem.gwa.toFixed(4), { note: latestSem.scholar ? `${latestSem.label} · ${latestSem.scholar}` : latestSem.label }));
+  $('latestSemGwa').replaceChildren(latestSem && stat('Latest sem GWA', latestSem.gwa.toFixed(4), { note: latestSem.scholar ? `${latestSem.label}, ${latestSem.scholar}` : latestSem.label }));
   $('gwaStats').replaceChildren(...flat([
     unitsPassedStat(courses),
     excludedCount > 0 && stat('Left out', `${plural(excludedCount, 'course')}, ${unitsText(excludedUnits)}`, { variant: 'row' }),
@@ -970,10 +970,10 @@ function initializeWrapped() {
   $('wrappedShow').addEventListener('change', e => (gwaShows[wrappedPanels[wrappedCurrentPanel].frame] = e.target.value));
   $('wrappedCard').addEventListener('change', e => {
     const frame = wrappedPanels[wrappedCurrentPanel]?.frame;
-    if (frame === 'sem' || frame === 'id') cardStyles[frame] = e.target.value;
+    if (frame === 'sem') cardStyles[frame] = e.target.value;
     updateWrappedDisplay();
   });
-  ['wrappedShow', 'wrappedPhoto'].forEach(id => $(id).addEventListener('change', redrawTin));
+  ['wrappedShow', 'wrappedUnits', 'wrappedPhoto'].forEach(id => $(id).addEventListener('change', redrawTin));
   $('wrappedPhotoFile').addEventListener('change', loadWrappedPhoto);
   $('wrappedPhotoRemove').addEventListener('click', () => {
     wrappedPhotoImage = undefined;
@@ -1203,7 +1203,7 @@ function wrappedId() {
   const style = $('wrappedCard').value || 'tin';
   return {
     name: $('wrappedName').value.trim(), year, course: $('programSelect').value, show: $('wrappedShow').value || 'none',
-    amis, photo: $('wrappedPhoto').checked, photoImage: wrappedPhotoImage, lunch: style === 'lunch', simple: style === 'simple',
+    amis, photo: $('wrappedPhoto').checked, photoImage: wrappedPhotoImage, lunch: style === 'lunch',
   };
 }
 
@@ -1225,195 +1225,10 @@ const FRAMES = { sem: 'tin-stats', id: 'tin-id', tin: 'tin', note: 'tin', tray: 
 const INK = '#1c1917', SOFT = '#4a3f3c', RED = '#7b1113', URL = 'gradesim.uplb.tools';
 const CREDIT = 'Design by Reann Vargas';
 
-async function drawSimpleGwaCard(canvas, data) {
-  const font = '"Figtree", system-ui, sans-serif';
-  const W = 1080, H = 1920, cx = W / 2;
-  const MAROON = '#7b1113', INK_C = '#1c1917', MUTED = '#78716c', FAINT = '#a8a29e', BORDER = '#e6ddd4';
-  try {
-    await Promise.all([document.fonts.load(`800 96px ${font}`), document.fonts.load(`600 36px ${font}`)]);
-  } catch { /* system fonts are fine */ }
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-
-  if (data.backgroundImage) {
-    const scale = Math.max(W / data.backgroundImage.naturalWidth, H / data.backgroundImage.naturalHeight);
-    const sw = W / scale, sh = H / scale;
-    ctx.drawImage(data.backgroundImage, (data.backgroundImage.naturalWidth - sw) / 2, (data.backgroundImage.naturalHeight - sh) / 2, sw, sh, 0, 0, W, H);
-    ctx.fillStyle = 'rgba(247, 243, 238, 0.72)';
-    ctx.fillRect(0, 0, W, H);
-  } else {
-    ctx.fillStyle = '#f7f3ee';
-    ctx.fillRect(0, 0, W, H);
-  }
-  ctx.fillStyle = 'rgba(123, 17, 19, 0.035)';
-  ctx.beginPath();
-  ctx.arc(W - 80, 180, 440, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(100, H - 180, 380, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = `700 36px ${font}`;
-  const word = 'Elbi GradeSim';
-  const startX = cx - (36 + 16 + ctx.measureText(word).width) / 2;
-  ctx.fillStyle = '#2a8f55';
-  ctx.beginPath();
-  ctx.moveTo(startX + 18, 178);
-  ctx.lineTo(startX, 206);
-  ctx.lineTo(startX + 18, 246);
-  ctx.lineTo(startX + 36, 206);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = INK_C;
-  ctx.textAlign = 'left';
-  ctx.fillText(word, startX + 52, 224);
-
-  const cardX = 96, cardY = 330, cardW = W - cardX * 2, cardH = 1230;
-  ctx.save();
-  ctx.shadowColor = 'rgba(28, 25, 23, 0.07)';
-  ctx.shadowBlur = 48;
-  ctx.shadowOffsetY = 18;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 48);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 48);
-  ctx.clip();
-  ctx.fillStyle = MAROON;
-  ctx.fillRect(cardX, cardY, cardW, 14);
-  ctx.restore();
-
-  ctx.strokeStyle = BORDER;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 48);
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  const headerLine = data.program ? `${data.termLabel}  ·  ${data.program}` : data.termLabel;
-  ctx.font = `600 34px ${font}`;
-  ctx.fillStyle = MUTED;
-  ctx.fillText(headerLine, cx, 492, cardW - 120);
-
-  const gwaShown = shownGwa(data.gwa, data.show || 'full') || '••••';
-  ctx.font = `800 220px ${font}`;
-  ctx.fillStyle = MAROON;
-  ctx.fillText(gwaShown, cx, 775, cardW - 120);
-
-  ctx.font = `700 24px ${font}`;
-  ctx.fillStyle = FAINT;
-  ctx.fillText(data.mode === 'sem' ? 'SEMESTER GWA' : 'GENERAL WEIGHTED AVERAGE', cx, 855);
-
-  ctx.font = `700 34px ${font}`;
-  const pillW = Math.min(cardW - 120, ctx.measureText(data.standing).width + 88);
-  const pillH = 68, pillY = 928;
-  ctx.fillStyle = data.highlighted ? 'rgba(123, 17, 19, 0.08)' : '#f4f0eb';
-  ctx.beginPath();
-  ctx.roundRect(cx - pillW / 2, pillY, pillW, pillH, 34);
-  ctx.fill();
-  ctx.strokeStyle = data.highlighted ? 'rgba(123, 17, 19, 0.22)' : '#e5ddd5';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = data.highlighted ? MAROON : '#44403c';
-  ctx.fillText(data.standing, cx, pillY + 45, pillW - 44);
-
-  const barW = 640, segGap = 14, segW = (barW - segGap * 4) / 5;
-  const barX = cx - barW / 2, barY = 1072;
-  const filled = Math.max(1, Math.min(5, data.filled || 1));
-  for (let i = 0; i < 5; i++) {
-    ctx.fillStyle = i < filled ? MAROON : '#ebe4dc';
-    ctx.beginPath();
-    ctx.roundRect(barX + i * (segW + segGap), barY, segW, 14, 7);
-    ctx.fill();
-  }
-  ctx.font = `600 22px ${font}`;
-  ctx.fillStyle = FAINT;
-  ctx.textAlign = 'left';
-  ctx.fillText('3.00', barX, barY + 52);
-  ctx.textAlign = 'right';
-  ctx.fillText('1.00', barX + barW, barY + 52);
-
-  ctx.strokeStyle = '#efe9e2';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(cardX + 84, 1210);
-  ctx.lineTo(cardX + cardW - 84, 1210);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(cx, 1280);
-  ctx.lineTo(cx, 1405);
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  [[cx - 195, String(data.units), 'UNITS'], [cx + 195, String(data.courses), 'COURSES']].forEach(([x, val, label]) => {
-    ctx.font = `800 66px ${font}`;
-    ctx.fillStyle = INK_C;
-    ctx.fillText(val, x, 1348, 280);
-    ctx.font = `600 24px ${font}`;
-    ctx.fillStyle = MUTED;
-    ctx.fillText(label, x, 1396);
-  });
-
-  if (data.amis) {
-    ctx.font = `600 26px ${font}`;
-    const label = `From AMIS · ${data.amis}`;
-    const bw = Math.min(cardW - 120, ctx.measureText(label).width + 82);
-    const bx = cx - bw / 2, by = 1460;
-    ctx.fillStyle = '#ecf7f0';
-    ctx.beginPath();
-    ctx.roundRect(bx, by, bw, 48, 24);
-    ctx.fill();
-    ctx.fillStyle = '#1b7a43';
-    ctx.beginPath();
-    ctx.arc(bx + 28, by + 24, 11, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.6;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(bx + 22.5, by + 24.5);
-    ctx.lineTo(bx + 26.5, by + 28.5);
-    ctx.lineTo(bx + 34, by + 19.5);
-    ctx.stroke();
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#1b7a43';
-    ctx.fillText(label, bx + 50, by + 33, bw - 68);
-  }
-
-  ctx.textAlign = 'center';
-  ctx.font = `600 30px ${font}`;
-  ctx.fillStyle = MUTED;
-  ctx.fillText(URL, cx, 1715);
-  return canvas;
-}
-
 // Reann Vargas's pages. Each tin, tray and note is tilted, so text is drawn turned with it.
 async function drawTinFrame(canvas, p, cardId) {
   const font = '"Figtree", system-ui, sans-serif';
   const id = cardId || wrappedId();
-  if (id.simple && (p.frame === 'sem' || p.frame === 'id')) {
-    return drawSimpleGwaCard(canvas, {
-      mode: p.frame === 'sem' ? 'sem' : 'overall',
-      gwa: p.value,
-      show: id.show || 'full',
-      termLabel: p.frame === 'sem' ? (p.subtitle || '') : 'Overall GWA',
-      standing: p.standing || p.title,
-      filled: p.filled || 2,
-      highlighted: !!p.highlighted,
-      units: p.units ?? 0,
-      courses: p.courses ?? 0,
-      program: id.course || undefined,
-      amis: id.amis || undefined,
-    });
-  }
   const lunch = p.frame === 'sem' && id.lunch;
   const src = `frames/${lunch ? 'lunch' : FRAMES[p.frame]}.jpg`;
   const img = tinImages[src] ||= Object.assign(new Image(), { src });
@@ -1521,15 +1336,15 @@ async function drawTinFrame(canvas, p, cardId) {
     ctx.textAlign = 'center';
   }
 
-  ctx.font = `600 28px ${font}`;
-  const cw = ctx.measureText(CREDIT).width + 48;
-  ctx.fillStyle = 'rgba(28,25,23,0.82)';
-  ctx.beginPath();
-  const cy = p.frame === 'sem' ? 1646 : 1590;
-  ctx.roundRect(540 - cw / 2, cy, cw, 50, 25);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(CREDIT, 540, cy + 35);
+  ctx.save();
+  ctx.font = `500 22px ${font}`;
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 1;
+  const cy = p.frame === 'sem' ? 1680 : 1624;
+  ctx.fillText(CREDIT, 540, cy);
+  ctx.restore();
 
   if (id.photo && (p.frame === 'tin' || p.frame === 'note')) polaroid(728, 498, 264, 0.06);
   if (id.photo && p.frame === 'tray') polaroid(760, 445, 210, 0.08);
@@ -1546,7 +1361,7 @@ async function drawTinFrame(canvas, p, cardId) {
       .forEach(([t, x, y, max]) => at(x, y, lunch ? -0.1 : -0.19, () => text(t, 700, lunch ? 28 : 38, lunch ? '#ffffff' : INK, 0, max)));
     ctx.textAlign = 'center';
     if (lunch) {
-      at(837, 1042, 0.05, () => text(String(p.units), 800, 40, '#e3283b', 0, 90));
+      at(837, 1042, 0.05, () => text(String(p.units ?? ''), 800, 40, '#e3283b', 0, 90));
       at(755, 1427, 0, () => text(p.title, 800, 30, p.title === 'Honor Roll' || /Scholar$/.test(p.title) ? RED : INK, 0, 190));
       at(286, 1400, 0, () => {
         if (!g) return star(0, -24, 34, 0);
@@ -1561,7 +1376,7 @@ async function drawTinFrame(canvas, p, cardId) {
       });
       return canvas;
     }
-    at(411, 1285, -0.203, () => text(String(p.units), 800, 40, INK, 0, 220));
+    at(411, 1285, -0.203, () => text(String(p.units ?? ''), 800, 40, INK, 0, 220));
     at(514, 1410, -0.203, () => text(p.title, 800, 36, p.title === 'Honor Roll' || /Scholar$/.test(p.title) ? RED : INK, 0, 245));
     at(814, 1260, -0.199, () => {
       if (!g) return star(0, -18, 28, 0);
@@ -1696,11 +1511,12 @@ async function drawTinFrame(canvas, p, cardId) {
 function tinCanvas(p) {
   const tier = p.frame === 'id' || p.frame === 'sem';
   const id = wrappedId();
+  const showUnits = $('wrappedUnits').checked;
   const shown = tier && id.show !== 'none' && `GWA ${shownGwa(p.value, id.show)}`;
   const highlights = p.highlights || [];
-  const label = [p.title, shown, id.amis && `from AMIS on ${id.amis}`, !tier && [p.value, p.subtitle].filter(Boolean).join(' '), p.frame === 'sem' ? `${p.units} units` : p.extra, ...highlights.map(x => `${bareLabel(x.label)} ${x.name}, ${x.detail}`), id.simple ? 'simple GWA story card' : 'drawn on a picnic blanket'].filter(Boolean).join(', ');
+  const label = [p.title, shown, id.amis && `from AMIS on ${id.amis}`, !tier && [p.value, p.subtitle].filter(Boolean).join(' '), p.frame === 'sem' ? (showUnits && `${p.units} units`) : p.extra, ...highlights.map(x => `${bareLabel(x.label)} ${x.name}, ${x.detail}`), 'drawn on a picnic blanket'].filter(Boolean).join(', ');
   const canvas = h('canvas', { class: 'panel-frame', role: 'img', 'aria-label': label });
-  drawTinFrame(canvas, p);
+  drawTinFrame(canvas, p.frame === 'sem' && !showUnits ? { ...p, units: undefined } : p);
   return canvas;
 }
 
@@ -1734,24 +1550,22 @@ function updateWrappedDisplay() {
   if (!wrappedPanels.length) return;
   const p = wrappedPanels[wrappedCurrentPanel];
   const isTier = p.frame === 'id' || p.frame === 'sem';
-  if (isTier) {
-    const opts = p.frame === 'sem'
-      ? [['tin', 'Tin'], ['lunch', 'Lunch tray'], ['simple', 'Simple']]
-      : [['tin', 'Tin'], ['simple', 'Simple']];
+  if (p.frame === 'sem') {
+    const opts = [['tin', 'Tin'], ['lunch', 'Lunch tray']];
     $('wrappedCard').replaceChildren(...opts.map(([v, label]) => h('option', { value: v }, label)));
-    $('wrappedCard').value = cardStyles[p.frame] || 'tin';
+    $('wrappedCard').value = cardStyles.sem === 'lunch' ? 'lunch' : 'tin';
   }
-  const isSimple = isTier && cardStyles[p.frame] === 'simple';
   $('wrappedShow').replaceChildren(...GWA_SHOWS.map(k => h('option', { value: k }, k === 'none' ? 'Tier only' : shownGwa(p.value, k))));
   $('wrappedShow').value = gwaShows[p.frame] || 'none';
   $('wrappedPanel').replaceChildren(...flat(wrappedPanel(p)));
   $('wrappedId').hidden = !p.frame;
   $('wrappedId').querySelectorAll('.wrapped-gwa').forEach(el => (el.hidden = !isTier));
-  $('wrappedId').querySelectorAll('.wrapped-style').forEach(el => (el.hidden = !isTier));
+  $('wrappedId').querySelectorAll('.wrapped-style').forEach(el => (el.hidden = p.frame !== 'sem'));
+  $('wrappedId').querySelectorAll('.wrapped-units').forEach(el => (el.hidden = p.frame !== 'sem'));
   $('wrappedId').querySelectorAll('.wrapped-photo').forEach(el => (el.hidden = isTier));
-  $('wrappedId').querySelectorAll('.wrapped-photo-file').forEach(el => (el.hidden = !p.frame || isSimple));
-  $('wrappedPhotoRemove').hidden = !wrappedPhotoImage || isSimple;
-  $('wrappedId').querySelectorAll('.wrapped-name').forEach(el => (el.hidden = !isTier || isSimple));
+  $('wrappedId').querySelectorAll('.wrapped-photo-file').forEach(el => (el.hidden = !p.frame));
+  $('wrappedPhotoRemove').hidden = !wrappedPhotoImage;
+  $('wrappedId').querySelectorAll('.wrapped-name').forEach(el => (el.hidden = !isTier));
   $('wrappedId').querySelectorAll('.wrapped-sem').forEach(el => (el.hidden = p.frame !== 'sem'));
   $('wrappedAmisHint').hidden = !p.frame || !!wrappedId().amis;
   $('wrappedExport').hidden = !p.frame;
@@ -1771,11 +1585,12 @@ function navigateWrapped(direction) {
 async function exportWrappedToPNG() {
   const p = wrappedPanels[wrappedCurrentPanel];
   if (!p?.frame) return;
-  const isSimple = (p.frame === 'id' || p.frame === 'sem') && cardStyles[p.frame] === 'simple';
-  const canvas = await drawTinFrame(document.createElement('canvas'), p);
+  const showUnits = $('wrappedUnits').checked;
+  const panel = p.frame === 'sem' && !showUnits ? { ...p, units: undefined } : p;
+  const canvas = await drawTinFrame(document.createElement('canvas'), panel);
   h('a', {
-    download: `gradesim-wrapped-${wrappedCurrentPanel + 1}.${isSimple ? 'png' : 'jpg'}`,
-    href: canvas.toDataURL(isSimple ? 'image/png' : 'image/jpeg', 0.92),
+    download: `gradesim-wrapped-${wrappedCurrentPanel + 1}.jpg`,
+    href: canvas.toDataURL('image/jpeg', 0.92),
   }).click();
 }
 
@@ -1801,6 +1616,7 @@ function initializeSimpleCard() {
   $('simpleCardName').addEventListener('input', renderSimpleCardPanel);
   $('simpleCardScope').addEventListener('change', renderSimpleCardPanel);
   $('simpleCardShow').addEventListener('change', renderSimpleCardPanel);
+  $('simpleCardUnits').addEventListener('change', renderSimpleCardPanel);
   $('simpleCardPhotoFile').addEventListener('change', async e => {
     const input = e.currentTarget;
     const file = input.files?.[0];
@@ -1908,13 +1724,15 @@ function renderSimpleCardPanel() {
   const curShow = $('simpleCardShow').value || 'full';
   $('simpleCardShow').replaceChildren(...shows.map(k => h('option', { value: k }, shownGwa(data.gwa, k))));
   $('simpleCardShow').value = shows.includes(curShow) ? curShow : 'full';
+  $('simpleCardUnitsWrap').hidden = data.mode !== 'sem';
   const canvas = $('simpleCardCanvas');
   canvas.setAttribute('aria-label', `${data.termLabel}, GWA ${shownGwa(data.gwa, data.show)}, ${data.standing}`);
   drawHomeGwaCard(canvas, data);
 }
 
 function drawHomeGwaCard(canvas, data) {
-  return drawTinFrame(canvas, { frame: data.mode === 'sem' ? 'sem' : 'id', title: data.standing, value: data.gwa, subtitle: data.termLabel, units: data.units }, { name: $('simpleCardName').value.trim(), year: '', course: data.program || '', show: data.show, amis: data.amis, photoImage: data.backgroundImage });
+  const showUnits = $('simpleCardUnits').checked;
+  return drawTinFrame(canvas, { frame: data.mode === 'sem' ? 'sem' : 'id', title: data.standing, value: data.gwa, subtitle: data.termLabel, units: data.mode === 'sem' && !showUnits ? undefined : data.units }, { name: $('simpleCardName').value.trim(), year: '', course: data.program || '', show: data.show, amis: data.amis, photoImage: data.backgroundImage });
 }
 
 /* ---------- Grade refresh, backup and clear data (platform) ---------- */
