@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 48" fill="none">
-  <!-- Elbi GradeSim plumbob, flat green #2a8f55, at least 3:1 on both the light and dark page -->
-  <path d="M16 1 4 19l12 28 12-28L16 1Z" fill="#2a8f55"/>
-  <path d="M16 1v46M4 19h24M4 19l12 6 12-6" stroke="#fff" stroke-opacity=".35" stroke-width="1" stroke-linejoin="round"/>
+<svg width="24" height="36" viewBox="0 0 24 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Logo GradeSim">
+<path id="gem" d="M12 0.75L3 14.25L12 35.25L21 14.25L12 0.75Z" fill="#2A8F55"/>
+<path id="facets" d="M12 0.75V35.25M3 14.25H21L12 18.75L3 14.25Z" stroke-width="0.75" stroke-linejoin="round" stroke="white"/>
+</g>
 </svg>

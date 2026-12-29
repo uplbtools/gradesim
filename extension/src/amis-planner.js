@@ -1912,7 +1912,55 @@
   const host = element('div');
   const root = host.attachShadow({ mode: 'closed' });
   const style = element('style');
-  style.textContent = `:host{all:initial;font:14px/1.5 system-ui;color:#292524}button,a{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #bd8618;outline-offset:3px}.launch{position:fixed;bottom:20px;right:20px;z-index:2147483646;border:0;border-radius:8px;padding:12px 18px;background:#7b1113;color:white;box-shadow:0 4px 14px #0003}dialog{position:fixed;inset:0;width:calc(100vw - 24px);height:calc(100dvh - 24px);max-width:none;max-height:none;margin:auto;padding:0;border:0;border-radius:8px;background:#faf9f6;color:#292524}dialog::backdrop{background:#0007}.panel{display:flex;flex-direction:column;height:100%}header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #d6d3d1}.brand{font-weight:700;margin-right:4px}.tabs{display:flex;gap:4px;margin-right:auto;background:#efede8;padding:3px;border-radius:8px}.tab{border:0;border-radius:6px;padding:5px 12px;background:transparent;color:#57534e;font-weight:500}.tab[aria-selected="true"]{background:white;color:#7b1113;font-weight:600;box-shadow:0 1px 2px #0001}header a{color:#7b1113}header .close{padding:6px 12px;border:1px solid #d6d3d1;border-radius:6px;background:white}.frames{flex:1;display:flex;min-height:0}iframe{width:100%;height:100%;flex:1;border:0;min-height:0}.status{margin:0;padding:6px 16px;font-size:12px;color:#57534e;border-bottom:1px solid #e7e5e4}[hidden]{display:none!important}@media(max-width:640px){header{gap:8px;flex-wrap:wrap}dialog{width:100vw;height:100dvh;border-radius:0}.tabs{order:3;width:100%;margin-right:0}.tab{flex:1}.brand{margin-right:auto}}`;
+  style.textContent = `
+    :host { all:initial; font:14px/1.5 system-ui,sans-serif; color:#1d1816; }
+    button,a { font:inherit; font-weight:600; }
+    button { cursor:pointer; color:inherit; }
+    button:focus-visible,a:focus-visible { outline:3px solid #bd8618; outline-offset:3px; }
+    .launch { position:fixed; inset:auto 24px 24px auto; z-index:2147483646; border:0; border-radius:16px; min-height:44px; padding:10px 20px; background:#791a18; color:white; box-shadow:0 2px 6px #0d0a0914,0 12px 32px #0d0a0924; }
+    .launch,.brand { display:flex; align-items:center; gap:10px; }
+    .launch { min-width:154px; justify-content:center; }
+    .launch::before,.brand::before {
+      content:""; width:24px; height:36px;
+      background:center/contain no-repeat url("data:image/svg+xml,%3Csvg%20width%3D%2224%22%20height%3D%2236%22%20viewBox%3D%220%200%2024%2036%22%20fill%3D%22none%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cg%20id%3D%22Logo%20GradeSim%22%3E%3Cpath%20id%3D%22gem%22%20d%3D%22M12%200.75L3%2014.25L12%2035.25L21%2014.25L12%200.75Z%22%20fill%3D%22%232A8F55%22/%3E%3Cpath%20id%3D%22facets%22%20d%3D%22M12%200.75V35.25M3%2014.25H21L12%2018.75L3%2014.25Z%22%20stroke-width%3D%220.75%22%20stroke-linejoin%3D%22round%22%20stroke%3D%22white%22/%3E%3C/g%3E%3C/svg%3E");
+    }
+    .launch::before { width:16px; height:24px; }
+    .launch:disabled { opacity:.7; cursor:wait; }
+    dialog { position:fixed; inset:0; width:calc(100vw - 64px); height:calc(100dvh - 64px); max-width:none; max-height:none; margin:auto; padding:0; border:0; border-radius:24px; background:#f3f1f1; color:#1d1816; box-shadow:0 12px 32px #0d0a0924; }
+    dialog::backdrop { background:#0c0a0980; }
+    .panel { display:flex; flex-direction:column; height:100%; }
+    header { display:flex; align-items:center; gap:16px; padding:12px 16px; background:white; }
+    .brand { gap:16px; font-size:16px; font-weight:600; }
+    .tabs { display:flex; gap:4px; margin-right:auto; background:#e8e4e3; padding:4px; border-radius:16px; }
+    .tab { border:0; border-radius:12px; padding:0 12px; min-width:127px; min-height:36px; background:transparent; color:#5b4f4b; }
+    .tab[aria-selected="true"] { background:white; color:#1d1816; box-shadow:0 1px 2px #0d0a091a,0 2px 8px #0d0a0914; }
+    header a { color:#821e1c; }
+    header .close,header a {
+      display:grid; place-items:center; width:44px; height:44px;
+      padding:0; border:0; border-radius:12px; background:transparent;
+    }
+    header .close:hover,header a:hover { background:#e8e4e3; }
+    header svg { fill:currentColor; }
+    .frames { flex:1; display:flex; min-height:0; }
+    iframe { width:100%; height:100%; flex:1; border:0; min-height:0; }
+    .status { margin:0; padding:6px 16px; font-size:12px; color:#5b4f4b; border-bottom:1px solid #e8e4e3; }
+    [hidden],.status:empty { display:none!important; }
+    @media(prefers-color-scheme:dark) {
+      dialog { color:#f3f1f1; background:#0c0a09; }
+      header,.tab[aria-selected="true"] { background:#1d1816; color:#f3f1f1; }
+      .tabs,header .close:hover,header a:hover { background:#2b2422; }
+      .status,.tab { color:#cec6c3; }
+      header a { color:#ffa4a0; }
+      .launch { background:#bf3d37; }
+    }
+    @media(max-width:760px) {
+      header { gap:8px; flex-wrap:wrap; padding:12px; }
+      dialog { width:100vw; height:100dvh; border-radius:0; }
+      .tabs { order:3; width:100%; margin:0; }
+      .tab { flex:1; padding:4px; min-width:0; min-height:44px; }
+      .brand { margin-right:auto; gap:8px; }
+    }
+  `;
   root.append(style);
   const launcher = element('button', 'Open planner');
   launcher.className = 'launch';
@@ -1980,7 +2028,7 @@
     const panel = element('div');
     panel.className = 'panel';
     const header = element('header');
-    const brand = element('strong', 'GradeSim');
+    const brand = element('strong', 'Elbi GradeSim');
     brand.className = 'brand';
 
     const tablist = element('div');
@@ -2001,10 +2049,28 @@
     tabRoomTba.setAttribute('role', 'tab');
     tablist.append(tabGradeSim, tabRoomTba);
 
-    const fallback = element('a', 'Open in a new tab');
+    // Inline paths keep the controls available inside the closed shadow root
+    // without exposing extension files to the host page.
+    function iconControl(tag, label, pathData) {
+      const control = element(tag);
+      control.title = label;
+      control.setAttribute('aria-label', label);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('width', '24');
+      svg.setAttribute('height', '24');
+      svg.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS(svg.namespaceURI, 'path');
+      path.setAttribute('d', pathData);
+      svg.append(path);
+      control.append(svg);
+      return control;
+    }
+
+    const fallback = iconControl('a', 'Open in a new tab', 'M9.25 4.95C9.692 4.95 10.05 5.31 10.05 5.75C10.05 6.19 9.692 6.55 9.25 6.55H6.875C6.338 6.55 5.981 6.55 5.705 6.57C5.439 6.59 5.315 6.63 5.237 6.67C4.986 6.78 4.784 6.99 4.665 7.24C4.628 7.32 4.592 7.44 4.571 7.71C4.55 7.98 4.55 8.34 4.55 8.88V17.05C4.55 17.62 4.55 18.01 4.574 18.3C4.597 18.58 4.639 18.71 4.681 18.79C4.796 19.02 4.979 19.2 5.205 19.32C5.287 19.36 5.417 19.4 5.701 19.43C5.995 19.45 6.377 19.45 6.95 19.45H15.05C15.623 19.45 16.006 19.45 16.299 19.43C16.583 19.4 16.713 19.36 16.795 19.32C17.021 19.2 17.204 19.02 17.319 18.79C17.361 18.71 17.403 18.58 17.426 18.3C17.45 18.01 17.45 17.62 17.45 17.05V14C17.45 13.56 17.808 13.2 18.25 13.2C18.692 13.2 19.05 13.56 19.05 14V17.05C19.05 17.6 19.051 18.06 19.021 18.43C18.989 18.81 18.921 19.18 18.745 19.52C18.477 20.05 18.048 20.48 17.522 20.75C17.176 20.92 16.812 20.99 16.429 21.02C16.055 21.05 15.597 21.05 15.05 21.05H6.95C6.403 21.05 5.945 21.05 5.571 21.02C5.188 20.99 4.824 20.92 4.479 20.75C3.952 20.48 3.523 20.05 3.255 19.52C3.079 19.18 3.011 18.81 2.98 18.43C2.949 18.06 2.95 17.6 2.95 17.05V8.88C2.95 8.36 2.95 7.93 2.977 7.58C3.004 7.22 3.064 6.88 3.219 6.55C3.496 5.97 3.967 5.5 4.553 5.22C4.881 5.06 5.223 5 5.582 4.98C5.933 4.95 6.363 4.95 6.875 4.95H9.25Z M20.25 2.95C20.692 2.95 21.05 3.31 21.05 3.75V10.25C21.05 10.69 20.692 11.05 20.25 11.05C19.808 11.05 19.45 10.69 19.45 10.25V5.68L11.565 13.57C11.253 13.88 10.747 13.88 10.434 13.57C10.122 13.25 10.122 12.75 10.434 12.43L18.319 4.55H13.75C13.308 4.55 12.95 4.19 12.95 3.75C12.95 3.31 13.308 2.95 13.75 2.95H20.25Z');
     fallback.target = '_blank';
     fallback.rel = 'noopener noreferrer';
-    const close = element('button', 'Close');
+    const close = iconControl('button', 'Close', 'M17.185 5.68C17.497 5.37 18.003 5.37 18.315 5.68C18.628 6 18.628 6.4999 18.315 6.8199L13.131 12L18.315 17.18C18.628 17.5 18.628 17.9999 18.315 18.3199C18.003 18.6299 17.497 18.6299 17.185 18.3199L12 13.13L6.815 18.3199C6.503 18.6299 5.997 18.6299 5.685 18.3199C5.372 17.9999 5.372 17.5 5.685 17.18L10.869 12L5.685 6.8199C5.372 6.4999 5.372 6 5.685 5.68C5.997 5.37 6.503 5.37 6.815 5.68L12 10.87L17.185 5.68Z');
     close.className = 'close';
     close.type = 'button';
     close.addEventListener('click', () => dialog.close());

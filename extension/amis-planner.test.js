@@ -209,6 +209,7 @@ async function page(pages, tokenChange = false) {
       },
       document: {
         documentElement: docEl,
+        createElementNS(namespaceURI, tag) { return Object.assign(makeEl(tag), { namespaceURI }); },
         createElement(tag) { const el = makeEl(tag); created.push(el); return el; },
       },
       chrome: {
@@ -238,6 +239,8 @@ async function page(pages, tokenChange = false) {
     const tabGradeSim = created.find(el => el.id === 'tab-gradesim');
     const tabRoomTba = created.find(el => el.id === 'tab-room-tba');
     const fallback = created.find(el => el.tagName === 'A');
+    assert.strictEqual(fallback.getAttribute("aria-label"), "Open in a new tab");
+    assert(created.some(el => el.tagName === "BUTTON" && el.getAttribute("aria-label") === "Close"));
     const dialog = created.find(el => el.tagName === 'DIALOG');
     const frames = () => created.filter(el => el.tagName === 'IFRAME');
     return { store, context, dialog, tabGradeSim, tabRoomTba, fallback, frames };

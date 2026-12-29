@@ -181,6 +181,7 @@ function createPopupEnv(initialStore = {}, tabQueryImpl = async () => [], sendMe
   assert(!readSrc('popup.css').includes('uplbtools.me'), 'popup.css must not reference uplbtools.me');
   assert(!readSrc('tokens.css').includes('uplbtools.me'), 'tokens.css must not reference uplbtools.me');
 
+  assert(!/\u00b7|&middot;|&#183;/.test(readSrc('popup.js')), 'popup labels must not use interpuncts');
   const html = readSrc('popup.html');
   assert(html.includes('<details class="popup-tools">'), 'old popup tools must stay collapsed by default');
   assert(!html.includes('<details class="popup-tools" open'), 'old popup tools must not be open by default');
