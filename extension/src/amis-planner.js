@@ -934,49 +934,6 @@
     return best;
   }
 
-  // Resolve a caption such as "Course Code" to its real field across label,
-  // aria, name, id, formcontrolname, and wrapper layouts.
-  function inputForCaption(panel, caption) {
-    const scopes = [panel, document].filter(Boolean);
-    const captionText = normalizeText(caption);
-    const captionKey = captionText.replace(/\s+/g, '');
-    const fieldsIn = scope => [...(scope.querySelectorAll?.('input,textarea,select') || [])]
-      .filter(field => field && visible(field)
-        && !/^(hidden|button|submit|reset|checkbox|radio)$/i.test(field.type || ''));
-
-    for (const scope of scopes) {
-      const labels = [...(scope.querySelectorAll?.('label,span,div,p,strong,th,legend') || [])]
-        .filter(el => visible(el) && buttonText(el).replace(/\s*\*$/, '') === captionText)
-        .sort((a, b) => (a.textContent?.length || 0) - (b.textContent?.length || 0));
-      for (const label of labels) {
-        const id = label.getAttribute?.('for') || label.getAttribute?.('htmlFor');
-        const byFor = id ? (document.getElementById?.(id) || document.querySelector?.(`[id="${String(id).replace(/"/g, '\\"')}"]`)) : null;
-        if (byFor && visible(byFor)) return byFor;
-        const nested = label.querySelector?.('input,textarea,select');
-        if (nested && visible(nested)) return nested;
-        let sibling = label.nextElementSibling;
-        for (let i = 0; sibling && i < 3; i++, sibling = sibling.nextElementSibling) {
-          if (sibling.matches?.('input,textarea,select') && visible(sibling)) return sibling;
-          const inside = sibling.querySelector?.('input,textarea,select');
-          if (inside && visible(inside)) return inside;
-        }
-        const wrapper = label.closest?.('div,td,li,tr');
-        const nearby = fieldsIn(wrapper?.parentElement || wrapper || scope)[0];
-        if (nearby) return nearby;
-      }
-      const byAttribute = fieldsIn(scope).find(field => {
-        const haystack = normalizeText([
-          field.getAttribute?.('placeholder'), field.getAttribute?.('aria-label'),
-          field.getAttribute?.('name'), field.getAttribute?.('id'),
-          field.getAttribute?.('formcontrolname'), field.getAttribute?.('data-placeholder'),
-        ].join(' ')).replace(/\s+/g, '');
-        return haystack.includes(captionKey);
-      });
-      if (byAttribute) return byAttribute;
-    }
-    return null;
-  }
-
   function inputForCaption(panel, caption) {
     const labels = [...(panel.querySelectorAll?.('label,span,div,p,strong') || [])]
       .filter(el => visible(el) && buttonText(el) === caption);

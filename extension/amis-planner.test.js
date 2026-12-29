@@ -125,6 +125,7 @@ async function page(pages, tokenChange = false) {
     assert(!/\b(innerHTML|outerHTML|insertAdjacentHTML)\b/.test(source(name)), `${name}.js must not use innerHTML/outerHTML/insertAdjacentHTML`);
   }
   const applyAutomation = source('amis-planner');
+  assert.strictEqual(applyAutomation.split('function inputForCaption(').length - 1, 1, 'only one caption lookup can be active');
   assert(/function dismissApplyNotice\(/.test(applyAutomation) && /applyNoticeTimer/.test(applyAutomation)
     && /pointer-events:none/.test(applyAutomation),
     'the apply notice fades out and never blocks the AMIS account menu');
