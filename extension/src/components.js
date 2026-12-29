@@ -93,6 +93,8 @@ const ICON_PATHS = {
 const iconCache = {};
 // The paths above are static strings; DOMParser turns them into SVG nodes once.
 function icon(name) {
+  const asset = { external: 'external', retake: 'refresh', chevron: 'chevron' }[name];
+  if (asset) return h('span', { class: `icon ui-icon ${asset}-icon`, 'aria-hidden': 'true' });
   if (!iconCache[name]) {
     const doc = new DOMParser().parseFromString(
       `<svg xmlns="${SVG_NS}" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`,

@@ -14,12 +14,29 @@
       <img class="plumbob" src="plumbob.svg" alt="">
       <div class="brand">
         <h1><a href="https://gradesim.uplb.tools" target="_blank" rel="noopener">Elbi GradeSim</a></h1>
-        <a class="byline family" href="https://www.uplb.tools/" target="_blank" rel="noopener"><img src="uplb-tools.png" alt="" width="16" height="18">by UPLB Tools</a>
+        <a class="byline family" href="https://www.uplb.tools/" target="_blank" rel="noopener">by UPLB Tools</a>
       </div>
-      <div class="header-actions">
+      <button type="button" class="more-trigger" popovertarget="options" aria-label="More options"><span class="ui-icon more-icon" aria-hidden="true"></span></button>
+      <div popover id="options">
+        <div class="header-actions">
         <button id="helpBtn" class="theme-toggle" type="button" aria-haspopup="dialog" aria-label="Help" title="Help"><span data-icon="help"></span></button>
-        <button id="openTabBtn" class="header-btn primary" type="button" title="Open the GradeSim web app"><span data-icon="external"></span>Open GradeSim</button>
         <button id="themeToggle" class="theme-toggle" type="button" aria-label="Theme, system" title="Theme, system"></button>
+        </div>
+    <div class="data-actions-footer">
+      <button id="exportBtn" class="header-btn" type="button" title="Save your grades and settings to a file"><span data-icon="download"></span>Save a file</button>
+      <button id="importBtn" class="header-btn" type="button" title="Load grades and settings from a file you saved"><span data-icon="upload"></span>Load a file</button>
+      <input type="file" id="importFile" accept=".json" hidden>
+    </div>
+        <button type="button" class="header-btn" id="showTools">More in the extension</button>
+        <a href="https://gradesim.uplb.tools/?from=extension#grades" target="_blank" rel="noopener">Grades</a>
+  <footer class="footer">
+    <p class="legal-links">
+      <a href="https://gradesim.uplb.tools/privacy/" target="_blank" rel="noopener">Privacy</a>
+      <span aria-hidden="true">|</span>
+      <a href="https://gradesim.uplb.tools/terms/" target="_blank" rel="noopener">Terms</a>
+    </p>
+  </footer>
+
       </div>
     </header>
 
@@ -33,19 +50,22 @@
     </div>
 
     <div id="noData" class="no-data hidden">
+      <div class="empty-art" aria-hidden="true"></div>
       <p id="noDataTitle" class="no-data-title">No grades yet</p>
-      <p id="noDataHint" class="hint">Log in to AMIS in a tab, then press Refresh.</p>
+      <p id="noDataHint" class="hint">Log in to AMIS in a tab, then come back and press Refresh grades.</p>
+      <p class="first-terms">By pressing Get my grades you agree to the terms.<br>GradeSim is a student project, not an official UPLB service.</p>
       <div class="no-data-actions">
-        <button id="refreshBtn" class="btn btn-primary" type="button">Refresh grades</button>
-        <a href="https://amis.uplb.edu.ph" target="_blank" rel="noopener">Open AMIS</a>
+        <button id="refreshBtn" class="btn btn-primary" type="button"><span class="ui-icon refresh-icon" aria-hidden="true"></span><span id="refreshLabel">Refresh grades</span></button>
+        <a href="https://amis.uplb.edu.ph" target="_blank" rel="noopener"><span class="ui-icon external-icon" aria-hidden="true"></span>Open AMIS</a>
+        <button type="button" class="read-terms" id="readTerms">Read the terms</button>
       </div>
     </div>
 
     <div id="mainContent" class="hidden">
-      <section class="gwa-section card" aria-labelledby="gwaHeading">
+      <section class="gwa-section card" aria-labelledby="gwaHeading latestSemTerm">
         <div class="gwa-hero">
           <div class="gwa-hero-head">
-            <h2 id="gwaHeading">Latest semester GWA</h2>
+            <h2 hidden id="gwaHeading">Latest semester GWA</h2>
             <span id="latestSemTerm" class="gwa-hero-term"></span>
           </div>
           <div class="gwa-hero-main">
@@ -63,19 +83,15 @@
         <div id="latestSemGwa" class="latest-sem-gwa" hidden></div>
         <div id="honorStatus" class="honor-status"></div>
         <p id="honorsNeed"></p>
-        <div id="gwaStats" class="gwa-stats"></div>
         <div id="honorsGwa" class="gwa-stats"></div>
-        <p class="disclaimer">Unofficial estimate. Check with the OUR.</p>
       </section>
 
-      <nav class="app-links" aria-label="Open in GradeSim">
-        <a href="https://gradesim.uplb.tools/?from=extension#grades" target="_blank" rel="noopener">Grades</a>
-        <a href="https://gradesim.uplb.tools/?from=extension#whatif" target="_blank" rel="noopener">Target</a>
-        <a href="https://gradesim.uplb.tools/?from=extension#planner" target="_blank" rel="noopener">Planner</a>
-        <a href="https://gradesim.uplb.tools/?from=extension#wrapped" target="_blank" rel="noopener">Wrapped</a>
-      </nav>
-
-      <details class="popup-tools"><summary>More in the extension</summary>
+      <div id="gwaStats" class="gwa-stats"></div>
+      <div id="homeSemesters">
+        <div class="grades-list" id="gradesList"></div>
+      </div>
+      <p class="disclaimer">Unofficial estimate. Check with the OUR.</p>
+      <details class="popup-tools"><summary>Close extension tools</summary>
       <div class="tab-layout-grid">
         <div class="sidebar-column">
           <section class="card program-selector">
@@ -125,7 +141,7 @@
               <p id="simpleCardPhotoError" role="alert"></p>
               <button id="simpleCardSave" class="btn btn-primary btn-sm" type="button"><span data-icon="download"></span>Save story card</button>
             </div>
-            <div class="grades-list" id="gradesList"></div>
+            <div id="toolSemesters"></div>
           </section>
 
           <section id="whatifTab" class="tab-content" hidden>
@@ -238,12 +254,16 @@
     </details>
     </div>
 
-    <div class="data-actions-footer">
-      <button id="exportBtn" class="header-btn" type="button" title="Save your grades and settings to a file"><span data-icon="download"></span>Save a file</button>
-      <button id="importBtn" class="header-btn" type="button" title="Load grades and settings from a file you saved"><span data-icon="upload"></span>Load a file</button>
-      <input type="file" id="importFile" accept=".json" hidden>
-    </div>
     <div id="dataNotice" aria-live="polite"></div>
+    <div class="dock">
+        <button id="openTabBtn" class="header-btn primary" type="button" title="Open the GradeSim web app"><span data-icon="external"></span>Open GradeSim</button>
+      <nav class="app-links" aria-label="Open in GradeSim">
+        <a href="https://gradesim.uplb.tools/?from=extension#whatif" target="_blank" rel="noopener">Target</a>
+        <a href="https://gradesim.uplb.tools/?from=extension#planner" target="_blank" rel="noopener">Planner</a>
+        <a href="https://gradesim.uplb.tools/?from=extension#wrapped" target="_blank" rel="noopener">Wrapped</a>
+      </nav>
+
+    </div>
   </div>
 
   <dialog id="helpDialog" class="modal help-modal" aria-labelledby="helpTitle">
@@ -362,14 +382,6 @@
       <button class="btn btn-primary" type="button" data-close>Close</button>
     </div>
   </dialog>
-
-  <footer class="footer">
-    <p class="legal-links">
-      <a href="https://gradesim.uplb.tools/privacy/" target="_blank" rel="noopener">Privacy</a>
-      <span aria-hidden="true">|</span>
-      <a href="https://gradesim.uplb.tools/terms/" target="_blank" rel="noopener">Terms</a>
-    </p>
-  </footer>
 
   <script src="curriculum.js"></script>
   <script src="rules.js"></script>

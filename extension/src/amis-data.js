@@ -26,13 +26,18 @@
   }
 
   const dates = row => (row?.class_dates || []).map(({ date, start_time, end_time }) => ({ date, start_time, end_time }));
-  const offering = row => ({
-    course: { course_code: row.course?.course_code || row.course_code, title: row.course?.title },
-    id: row.id, section: row.section, type: row.type, term_id: row.term_id, facility_id: row.facility_id,
-    class_dates: dates(row), active_class_size: row.active_class_size, max_class_size: row.max_class_size,
-    parent: row.parent && { id: row.parent.id, section: row.parent.section, type: row.parent.type,
-      term_id: row.parent.term_id, facility_id: row.parent.facility_id, class_dates: dates(row.parent) },
-  });
+  const offering = row => {
+    const compact = {
+      course: { course_code: row.course?.course_code || row.course_code, title: row.course?.title },
+      id: row.id, section: row.section, type: row.type, term_id: row.term_id, facility_id: row.facility_id,
+      class_dates: dates(row),
+    };
+    if (row.parent) {
+      compact.parent = { id: row.parent.id, section: row.parent.section, type: row.parent.type,
+        term_id: row.parent.term_id, facility_id: row.parent.facility_id, class_dates: dates(row.parent) };
+    }
+    return compact;
+  };
 
   globalThis.GradeSimAmis = { key, instructors, offering, maxAge: 60 * 60 * 1000 };
 })();

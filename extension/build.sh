@@ -32,7 +32,7 @@ build_target() {
      "$SRC_DIR"/scheduler.js "$SRC_DIR"/components.js "$out/"
 
   cp "$SRC_DIR"/tokens.css "$SRC_DIR"/uplb-tools.png "$SRC_DIR"/plumbob.svg "$out/"
-  cp -r "$SRC_DIR"/fonts "$SRC_DIR"/frames "$out/"
+  cp -r "$SRC_DIR"/ui "$SRC_DIR"/fonts "$SRC_DIR"/frames "$out/"
 
   if [ "$target" = "firefox" ]; then
     sed -i "s/} else Promise.resolve().then(() => chrome.runtime.requestUpdateCheck?.()).catch(() => {});/}/" "$out/popup.js"

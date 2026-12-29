@@ -17,16 +17,13 @@
 
   function isApplyActive(state, now = Date.now()) {
     if (!state?.active) return false;
-    const startedAt = Number(state.startedAt);
-    return Number.isFinite(startedAt) && now - startedAt < APPLY_TTL_MS;
+    const stamp = Math.max(Number(state.startedAt) || 0, Number(state.updatedAt) || 0);
+    return stamp > 0 && now - stamp < APPLY_TTL_MS;
   }
 
+  // AMIS owns the apply state and clears a stale run itself. Room TBA only stops honouring it.
   function normalizeApplyState(state) {
-    if (state?.active && !isApplyActive(state)) {
-      Promise.resolve(chrome.storage.local.remove?.('amisApplySchedule')).catch(() => {});
-      return null;
-    }
-    return state || null;
+    return state?.active && !isApplyActive(state) ? null : state || null;
   }
 
   const normalizeText = value => String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();

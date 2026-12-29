@@ -1643,3 +1643,116 @@ body.tab-mode #openTabBtn {
 
 .family { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
 .family img { object-fit: contain; }
+
+/* Extension surfaces share a 400px wide viewport in desktop browsers. */
+body:not(.tab-mode) { max-width:100vw; font-size:14px; }
+.container { padding:12px 16px 0; }
+header { gap:12px; margin-bottom:28px; }
+.plumbob { width:40px; height:40px; object-fit:contain; padding:4px; border-radius:12px; background:#fff; }
+header h1 { font:600 16px/24px var(--font-sans); }
+.family { min-height:16px; font:500 12px/16px var(--font-sans); color:var(--muted); }
+.more-trigger { width:44px; height:44px; margin-block:-2px; background:none; border:0; font-size:14px; letter-spacing:3px; color:var(--muted); cursor:pointer; }
+#options {
+  position:fixed; inset:56px 16px auto auto; padding:12px; margin:0;
+  background:var(--bg-card); color:var(--ink); border:none; border-radius:16px;
+  box-shadow:var(--shadow-lg); max-width:calc(100vw - 32px);
+}
+#options .header-actions, #options .data-actions-footer { justify-content:space-between; margin:0 0 12px; flex-wrap:wrap; }
+#options .footer { padding:12px 0 0; margin:12px 0 0; }
+#options > a { display:block; padding:6px; }
+.gwa-section { padding:16px; margin:0; border:none; border-radius:24px; box-shadow:var(--shadow-md); }
+.gwa-hero { position:relative; }
+.gwa-hero-head { padding-right:68px; }
+.gwa-hero-term { font:600 14px/20px var(--font-sans); color:var(--brand); text-align:left; }
+.gwa-hero-main { justify-content:flex-start; align-items:center; margin-top:0; }
+.gwa-hero-value { font:700 36px/48px var(--font-sans); color:var(--ink); }
+.hero-units { position:absolute; right:0; top:0; font:400 14px/20px var(--font-sans); }
+.gwa-secondary { margin-top:12px; padding-top:12px; line-height:24px; }
+.gwa-secondary-label, .gwa-secondary-meta { font-size:14px; font-weight:400; color:var(--muted); }
+.gwa-secondary-value { font-size:16px; font-weight:600; }
+.gwa-secondary-right { gap:12px; }
+.gwa-stats { padding-inline:12px; margin:0; }
+.gwa-stats .stat-units { display:none; }
+.sync-status { min-height:52px; padding:0; font-size:14px; }
+.sync-status .btn-text { min-height:44px; }
+#homeSemesters .grades-list { background:var(--bg-card); border-radius:16px; overflow:hidden; box-shadow:var(--shadow-md); }
+#homeSemesters .semester-group { margin:0; border:0; border-radius:0; box-shadow:none; }
+#homeSemesters .semester-group + .semester-group { border-top:1px solid var(--border); }
+.semester-header { min-height:56px; padding:10px 12px; gap:12px; }
+.semester-header > .icon { order:3; transform:none; }
+.semester-group[open] > .semester-header > .icon { transform:rotate(180deg); }
+.group-title, .group-gwa { font:600 14px/20px var(--font-sans); color:var(--ink); }
+.group-title small { display:block; color:var(--muted); font:500 12px/16px var(--font-sans); }
+#homeSemesters .group-gwa-info > :not(.group-gwa) { display:none; }
+.disclaimer { text-align:center; color:var(--muted); font-size:12px; margin-top:4px; }
+.dock { position:sticky; bottom:0; z-index:2; margin:8px -16px 0; padding:12px 16px max(12px,env(safe-area-inset-bottom)); background:var(--bg-card); box-shadow:0 -2px 8px #0d0a090a; }
+.container:has(#mainContent.hidden) .dock { display:none; }
+.dock #openTabBtn, .no-data-actions .btn-primary { width:100%; background:var(--fill); color:white; }
+.dock #openTabBtn, .dock .app-links a, .no-data-actions > * { justify-content:center; align-items:center; gap:8px; min-height:44px; border:0; border-radius:16px; font:600 14px/20px var(--font-sans); }
+.dock .app-links { grid-template-columns:repeat(3,minmax(0,1fr)); margin:8px 0 0; gap:8px; }
+.dock .app-links a, .no-data-actions a { display:flex; color:var(--ink); background:var(--border); text-decoration:none; }
+.dock .app-links a:hover, .no-data-actions a:hover { background:var(--brand-tint); }
+.no-data { min-height:calc(100dvh - 80px); padding:16px 0 12px; display:flex; flex-direction:column; justify-content:center; background:none; border:none; box-shadow:none; }
+.no-data .no-data-title { margin:auto 0 6px; font-size:20px; }
+.no-data .hint { font-size:16px !important; padding-inline:16px; }
+.no-data-actions { margin-top:auto; flex-direction:column; align-items:stretch; gap:8px; }
+@media (max-height:400px) { .dock { position:static; } }
+
+.ui-icon {
+  display:inline-block;
+  width:18px;
+  height:18px;
+  background:currentColor;
+  mask:var(--icon) center / contain no-repeat;
+}
+.more-icon { --icon:url(ui/more.svg); width:24px; height:24px; }
+.external-icon { --icon:url(ui/external.svg); }
+.refresh-icon { --icon:url(ui/refresh.svg); }
+.chevron-icon { --icon:url(ui/chevrondown.svg); }
+.more-trigger { display:grid; place-items:center; }
+.container:has(#mainContent.hidden) #showTools,
+.container:has(#noData.first-open:not(.hidden)) #termsNotice,
+.popup-tools:not([open]), .no-data:not(.first-open) :is(.read-terms,.first-terms),
+.first-open .no-data-actions a { display:none; }
+.no-data .empty-art {
+  width:min(200px,60vw);
+  aspect-ratio:4/3;
+  margin:auto auto 20px;
+  background:var(--art) center / contain no-repeat;
+  --art:var(--empty-art);
+}
+.first-open .empty-art { --art:var(--welcome-art); }
+.offline-art .empty-art { --art:var(--offline-art); }
+:root {
+  --empty-art:url(ui/no-grades-light.svg);
+  --welcome-art:url(ui/first-visit-light.svg);
+  --offline-art:url(ui/offline-light.svg);
+}
+:root[data-theme="dark"] {
+  --empty-art:url(ui/no-grades-dark.svg);
+  --welcome-art:url(ui/first-visit-dark.svg);
+  --offline-art:url(ui/offline-dark.svg);
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    --empty-art:url(ui/no-grades-dark.svg);
+    --welcome-art:url(ui/first-visit-dark.svg);
+    --offline-art:url(ui/offline-dark.svg);
+  }
+}
+.no-data .no-data-title { margin-top:0; }
+.no-data .first-terms { margin:24px 0 12px; font-size:14px; color:var(--muted); }
+.no-data .read-terms { background:var(--border); color:var(--ink); cursor:pointer; }
+.no-data-actions button { display:flex; }
+.gwa-stats { border:none; padding-block:0; }
+.dock .header-btn.primary#openTabBtn { background:var(--fill); }
+.family, .sync-status .btn-text { text-decoration:none; }
+
+body:not(.tab-mode) .container {
+  display:flex;
+  flex-direction:column;
+  min-height:600px;
+}
+body:not(.tab-mode) .dock { margin-top:auto; }
+body:not(.tab-mode) #mainContent { padding-bottom:7px; }
+body:not(.tab-mode) .no-data { min-height:520px; }
