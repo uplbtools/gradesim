@@ -616,54 +616,6 @@ const UPLB_PROGRAMS = {
         "year": 4,
         "sem": "1",
         "prereqs": []
-      },
-      {
-        "code": "ETHICS 1",
-        "title": "Ethics and Moral Reasoning in Everyday Life",
-        "units": 3,
-        "year": 1,
-        "sem": "1",
-        "prereqs": []
-      },
-      {
-        "code": "STS 1",
-        "title": "Science, Technology, and Society",
-        "units": 3,
-        "year": 1,
-        "sem": "1",
-        "prereqs": []
-      },
-      {
-        "code": "ARTS 1",
-        "title": "Critical Perspectives in the Arts",
-        "units": 3,
-        "year": 1,
-        "sem": "2",
-        "prereqs": []
-      },
-      {
-        "code": "KAS 1",
-        "title": "Kasaysayan ng Pilipinas / Philippine History",
-        "units": 3,
-        "year": 1,
-        "sem": "2",
-        "prereqs": []
-      },
-      {
-        "code": "PI 10",
-        "title": "The Life and Works of Jose Rizal",
-        "units": 3,
-        "year": 2,
-        "sem": "1",
-        "prereqs": []
-      },
-      {
-        "code": "COMM 10",
-        "title": "Critical Perspectives in Communication",
-        "units": 3,
-        "year": 3,
-        "sem": "1",
-        "prereqs": []
       }
     ],
     "requiredCodes": [
@@ -696,13 +648,7 @@ const UPLB_PROGRAMS = {
       "CMSC 199",
       "CMSC 200",
       "STAT 101",
-      "ENG 10",
-      "ETHICS 1",
-      "STS 1",
-      "ARTS 1",
-      "KAS 1",
-      "PI 10",
-      "COMM 10"
+      "ENG 10"
     ],
     "hkCoursesRequired": 4
   },
@@ -17831,6 +17777,13 @@ function getProgramDataQuality(programCode) {
 
 // For backwards compatibility
 const BSCS_CURRICULUM = UPLB_PROGRAMS["BSCS"];
+
+// Content scripts (Class Planner) read the program database through the
+// isolated world, so expose it on the global object as well.
+if (typeof globalThis === 'object') {
+  globalThis.UPLB_PROGRAMS = UPLB_PROGRAMS;
+  globalThis.UPLB_IS_GE = isGECourse;
+}
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {

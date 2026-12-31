@@ -46,6 +46,9 @@
       ],
       "js": [
         "amis-data.js",
+        "catalog.js",
+        "curriculum.js",
+        "planner-schedule.js",
         "room-tba.js"
       ],
       "run_at": "document_idle",

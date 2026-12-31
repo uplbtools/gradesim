@@ -34,6 +34,7 @@ const AMIS_PAGE_CONCURRENCY = 4;
 const AMIS_REFRESH_REUSE_MS = 3000;
 const AMIS_SESSION_MAX_AGE_MS = 30 * 60 * 1000;
 const AMIS_REPLACED_ERROR = new Error('Refresh was replaced by a newer request.');
+const TAB_PROGRAMS_KEY = 'gradesimTabPrograms';
 
 let amisSession = null;
 let amisSessionVersion = 0;
@@ -70,6 +71,35 @@ function setAmisSession(next) {
 async function setAmisRefreshStatus(value) {
   try { await chrome.storage.local.set({ [AMIS_CLASS_STATUS_KEY]: value }); } catch { /* status is optional */ }
 }
+
+// The planner's programme choice belongs to the AMIS tab while it is open.
+// Only when that tab closes does it become the saved default, so a temporary
+// switch in one tab does not overwrite the default immediately.
+async function rememberTabProgram(tabId, program) {
+  // A pagehide message can arrive after tabs.onRemoved. Do not recreate an
+  // entry for a tab that is already gone.
+  if (typeof chrome.tabs.get === 'function') {
+    try { await chrome.tabs.get(tabId); } catch { return; }
+  }
+  const stored = await chrome.storage.local.get(TAB_PROGRAMS_KEY).catch(() => ({}));
+  const current = stored?.[TAB_PROGRAMS_KEY];
+  const map = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
+  const key = String(tabId);
+  if (program) map[key] = { program, at: Date.now() };
+  else delete map[key];
+  await chrome.storage.local.set({ [TAB_PROGRAMS_KEY]: map });
+}
+
+chrome.tabs.onRemoved?.addListener(tabId => {
+  chrome.storage.local.get(TAB_PROGRAMS_KEY).then(stored => {
+    const current = stored?.[TAB_PROGRAMS_KEY];
+    const entry = current?.[String(tabId)];
+    if (!entry?.program) return;
+    const map = { ...current };
+    delete map[String(tabId)];
+    return chrome.storage.local.set({ [TAB_PROGRAMS_KEY]: map, selectedProgram: entry.program });
+  }).catch(() => { /* optional */ });
+});
 
 async function fetchAmisWithTimeout(url, options, outerSignal) {
   const controller = new AbortController();
@@ -409,6 +439,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     setAmisSession(cleanAmisCredentials(message));
     sendResponse({ ok: true });
     return false;
+  }
+  if (message?.type === 'GRADESIM_REMEMBER_PROGRAM') {
+    const tabId = sender.tab?.id;
+    const fromAmisTab = originOf(sender.tab?.url || '') === AMIS_ORIGIN;
+    // Firefox can hide the top tab URL; the content script knows it is the
+    // embedded planner frame and the sender URL is Room TBA.
+    const fromEmbedded = message.embedded === true && originOf(sender.url || '') === ROOM_TBA_ORIGIN;
+    if (tabId == null || (!fromAmisTab && !fromEmbedded)) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    const raw = typeof message.program === 'string' ? message.program.trim().toUpperCase() : '';
+    const program = /^[A-Z0-9-]{2,20}$/.test(raw) ? raw : '';
+    rememberTabProgram(tabId, program).then(
+      () => sendResponse({ ok: true }),
+      () => sendResponse({ ok: false }),
+    );
+    return true;
   }
   if (message?.type === 'AMIS_INSTRUCTORS_REFRESH') {
     const senderOrigin = originOf(sender.url || sender.tab?.url);
