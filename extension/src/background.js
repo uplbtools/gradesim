@@ -352,6 +352,8 @@ function sanitizeApplyPayload(payload) {
     const sections = Array.isArray(raw.sections) ? raw.sections : [];
     const lectureSection = normalizeCourseText(raw.lectureSection || raw.section || '');
     const childSection = normalizeCourseText(raw.childSection || '');
+    if (sections.length > 8 || [lectureSection, childSection, ...sections].some(section =>
+      section && !/^[A-Z0-9.-]{1,24}$/.test(normalizeCourseText(section)))) return null;
     const cleanSections = [...new Set([...sections, lectureSection, childSection]
       .map(normalizeCourseText).filter(value => /^[A-Z0-9.-]{1,24}$/.test(value)))];
     if (!cleanSections.length) return null;
@@ -367,41 +369,212 @@ function sanitizeApplyPayload(payload) {
     term: Number.isSafeInteger(Number(payload.term)) ? Number(payload.term) : null,
     active: true,
     status: 'waiting-for-enrollment',
-    startedAt: Number(payload.startedAt) || Date.now(),
+    startedAt: Date.now(),
     completedRemovals: 0,
     completedAdditions: 0,
     completedEnlistments: 0,
   };
 }
 
-async function openEnrollmentForApply(payload, sender) {
-  if (!sender.url || !APPLY_ALLOWED_ORIGINS.has(new URL(sender.url).origin)) {
-    return { ok: false, error: 'Schedule application request was not from an approved planner page.' };
-  }
-  const state = sanitizeApplyPayload(payload);
-  if (!state) return { ok: false, error: 'The planner schedule is empty or has invalid course selections.' };
-  await chrome.storage.local.set({ [APPLY_STATE_KEY]: state, [APPLY_NOTICE_KEY]: null });
+// An old tab can survive an extension update without a content script.
+// Only a missing listener is a reason to try another tab. A logged-out
+// response or a failed session check must stop the request.
+async function checkAmisTab(tabId) {
+  let timer;
+  try {
+    const reply = await Promise.race([
+      chrome.tabs.sendMessage(tabId, { type: 'AMIS_LOGIN_STATUS' }),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), 4000); }),
+    ]);
+    if (reply?.loggedIn === true) return { ok: true, loggedIn: true, status: 'authenticated' };
+    if (reply?.loggedIn === false) return { ok: false, loggedIn: false, status: 'not_logged_in' };
+    if (reply === undefined) return null;
+  } catch { return null; }
+  finally { clearTimeout(timer); }
+  return { ok: false, loggedIn: false, status: 'bridge_unavailable',
+    code: 'AMIS_AUTH_UNAVAILABLE', error: 'AMIS did not verify your login. Check AMIS and try again.' };
+}
 
-  const tabs = await chrome.tabs.query({ url: 'https://amis.uplb.edu.ph/*' });
-  const currentTab = tabs.find(tab => tab.id === sender.tab?.id);
-  const existingEnrollment = tabs.find(tab => {
-    try { return new URL(tab.url).pathname.replace(/\/+$/, '') === '/student/enrollment'; }
-    catch { return false; }
-  });
-  const target = currentTab || existingEnrollment;
-  if (target?.id != null) {
-    await chrome.tabs.update(target.id, { url: AMIS_ENROLLMENT_URL, active: true });
-    chrome.tabs.sendMessage(target.id, { type: 'RESUME_AMIS_APPLY' }).catch(() => {});
-    return { ok: true, tabId: target.id };
+// Only an explicit Apply or Try Again may open a login tab. A focus event,
+// reconnect or ordinary session probe must never take over the user's browser.
+let openingLogin = null;
+let loginTabId;
+let waitingPlannerId = null;
+
+// Keep only the tab ID across worker suspension and AMIS's /auth/login
+// redirect. Other AMIS tabs should never get a planner sign-in reminder.
+// Older Firefox versions have no session area. Keep the ID in memory on
+// those browsers rather than storing tab IDs beyond a browser session.
+const { session: loginSession } = chrome.storage;
+async function rememberLoginTab(id) {
+  loginTabId = id;
+  if (loginSession) await loginSession.set({ amisPlannerLoginTab: id }).catch(() => {});
+}
+
+async function currentLoginTab() {
+  if (loginTabId !== undefined) return loginTabId;
+  if (!loginSession) return null;
+  const saved = await loginSession.get('amisPlannerLoginTab').catch(() => null);
+  if (loginTabId === undefined) loginTabId = saved?.amisPlannerLoginTab ?? null;
+  return loginTabId;
+}
+
+function isAmisLoginUrl(url) {
+  if (originOf(url) !== AMIS_ORIGIN) return false;
+  return /^\/(?:(?:auth\/)?login\/?)?$/.test(new URL(url).pathname);
+}
+
+// Some tab switches do not fire window.focus. Only request a session check
+// from the originating tab when the user returns from login.
+chrome.tabs.onActivated?.addListener(({ tabId }) => {
+  if (tabId !== waitingPlannerId) return;
+  void chrome.tabs.sendMessage(tabId, { type: 'AMIS_SIGN_IN_RETURN' }, { frameId: 0 }).catch(() => {});
+});
+async function focusAmisLogin(preparedTabId) {
+  if (openingLogin) return openingLogin;
+  openingLogin = (async () => {
+    const url = AMIS_ORIGIN + '/';
+    if (preparedTabId != null) {
+      await chrome.tabs.update(preparedTabId, { url, active: true });
+      await rememberLoginTab(preparedTabId);
+    } else {
+      const id = await currentLoginTab();
+      const tab = id != null ? await chrome.tabs.get(id).catch(() => null) : null;
+      if (isAmisLoginUrl(tab?.url)) {
+        await chrome.tabs.update(tab.id, { active: true });
+        void chrome.tabs.sendMessage(tab.id, { type: 'AMIS_SHOW_LOGIN_NOTICE' }).catch(() => {});
+      } else {
+        await rememberLoginTab((await chrome.tabs.create({ url, active: true })).id);
+      }
+    }
+    return { ok: false, loggedIn: false, loggedOut: true, status: 'not_logged_in',
+      code: 'LOGIN_OPENED', error: 'Sign in to AMIS with UPmail. Then return to Room TBA and choose Apply to AMIS again.' };
+  })();
+  try { return await openingLogin; }
+  finally { openingLogin = null; }
+}
+
+async function checkPlannerSession(openLogin) {
+  const auth = await plannerAuth();
+  if (auth.ok) {
+    const id = await currentLoginTab();
+    if (id != null) {
+      await rememberLoginTab(null);
+      void chrome.tabs.sendMessage(id, { type: 'AMIS_HIDE_LOGIN_NOTICE' }).catch(() => {});
+    }
+    waitingPlannerId = null;
   }
-  const tab = await chrome.tabs.create({ url: AMIS_ENROLLMENT_URL, active: true });
-  return { ok: true, tabId: tab.id };
+  if (openLogin && auth.status === 'not_logged_in') return focusAmisLogin();
+  return auth;
+}
+
+// Never return AMIS credentials to Room TBA.
+async function plannerAuth(prepareRunner = false) {
+  const tabs = await chrome.tabs.query({ url: AMIS_ORIGIN + '/*' });
+  if (!tabs.length) return { ok: false, loggedIn: false, status: 'not_logged_in' };
+  for (const tab of tabs.sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)))) {
+    const result = await checkAmisTab(tab.id);
+    if (result) return result;
+  }
+  // Only after a confirmed Apply, connect the new runner to a fresh AMIS
+  // page. Leave every existing tab (including the iframe host) untouched.
+  if (prepareRunner) {
+    const fresh = await chrome.tabs.create({ url: 'about:blank', active: false });
+    if (fresh?.id != null) {
+      await chrome.tabs.update(fresh.id, { url: AMIS_ORIGIN + '/student/home' });
+      const deadline = Date.now() + 12000;
+      while (Date.now() < deadline) {
+        const result = await checkAmisTab(fresh.id);
+        if (result) return { ...result, runnerId: fresh.id };
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+    }
+  }
+  return { ok: false, loggedIn: false, status: 'bridge_unavailable', code: 'AMIS_TAB_STALE',
+    error: 'Reload the AMIS tab and try again.' };
+}
+
+async function failRunner(tabId, message) {
+  const state = (await chrome.storage.local.get(APPLY_STATE_KEY))[APPLY_STATE_KEY];
+  if (!state?.active || state.runnerTabId !== tabId) return;
+  await chrome.storage.local.set({
+    [APPLY_STATE_KEY]: { ...state, active: false, status: 'failed', message, updatedAt: Date.now() },
+    [APPLY_NOTICE_KEY]: { message, error: true, at: Date.now() },
+  });
+}
+
+chrome.tabs.onRemoved?.addListener(tabId => {
+  if (tabId === loginTabId) void rememberLoginTab(null);
+  if (tabId === waitingPlannerId) waitingPlannerId = null;
+  void failRunner(tabId, 'The AMIS tab closed. Check Active Enlistment before trying again.');
+});
+
+let startingApply = false;
+async function openEnrollmentForApply(message) {
+  const state = sanitizeApplyPayload(message.payload);
+  if (!state || !validAmisTerm(state.term)) {
+    return { ok: false, error: 'Select an AMIS term and valid course sections first.' };
+  }
+  const busy = { ok: false, error: 'Another schedule is being applied. Check AMIS before retrying.' };
+  if (startingApply) return busy;
+  startingApply = true;
+  try {
+    const stored = await chrome.storage.local.get([APPLY_STATE_KEY, 'amisApplyHeartbeat']);
+    const current = stored[APPLY_STATE_KEY];
+    const beat = stored.amisApplyHeartbeat;
+    const lastSeen = Math.max(current?.startedAt || 0, current?.updatedAt || 0,
+      beat?.requestId === current?.requestId ? beat?.at || 0 : 0);
+    if (current?.active && Date.now() - lastSeen < 180000) return busy;
+    const auth = await plannerAuth(true);
+    if (auth.status === 'not_logged_in') return focusAmisLogin(auth.runnerId);
+    if (!auth.ok) return { ok: false, loggedOut: !auth.error, code: auth.code || 'LOGIN_REQUIRED',
+      error: auth.error || 'Log in to AMIS first.' };
+
+    // Reserve a separate tab before navigating so only that tab can resume.
+    // Navigating the AMIS host would destroy the embedded planner and its listener.
+    const tab = auth.runnerId != null ? { id: auth.runnerId }
+      : await chrome.tabs.create({ url: 'about:blank', active: false });
+    if (tab?.id == null) return { ok: false, error: 'Could not open AMIS enrollment.' };
+    state.runnerTabId = tab.id;
+    state.requestId = message.requestId || crypto.randomUUID();
+    await chrome.storage.local.set({ [APPLY_STATE_KEY]: state, [APPLY_NOTICE_KEY]: null, amisApplyHeartbeat: null });
+    try {
+      await chrome.tabs.update(tab.id, { url: AMIS_ENROLLMENT_URL, active: true });
+    } catch (error) {
+      await failRunner(tab.id, 'Could not open AMIS enrollment.');
+      throw error;
+    }
+    return { ok: true, tabId: tab.id };
+  } finally {
+    startingApply = false;
+  }
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message?.type === 'AMIS_APPLY_SCHEDULE') {
-    openEnrollmentForApply(message.payload, sender)
-      .then(sendResponse, error => sendResponse({ ok: false, error: error?.message || 'Could not open AMIS enrollment.' }));
+  if (message?.type === 'AMIS_LOGIN_CONTEXT') {
+    if (!isAmisLoginUrl(sender.url) || sender.frameId > 0 || sender.tab?.id == null) return false;
+    // The new tab can finish loading before tabs.create returns its ID.
+    Promise.resolve(openingLogin).then(currentLoginTab)
+      .then(id => sendResponse({ requested: id === sender.tab.id }),
+        () => sendResponse({ requested: false }));
+    return true;
+  }
+  if (message?.type === 'AMIS_RUNNER_ID') {
+    if (originOf(sender.url) !== AMIS_ORIGIN || sender.frameId > 0) return false;
+    sendResponse({ tabId: sender.tab?.id });
+    return false;
+  }
+  if (message?.type === 'AMIS_AUTH_CHECK' || message?.type === 'AMIS_APPLY_SCHEDULE') {
+    if (!APPLY_ALLOWED_ORIGINS.has(originOf(sender.url))) return false;
+    const task = message.type === 'AMIS_AUTH_CHECK'
+      ? checkPlannerSession(message.openLogin === true && !sender.frameId && originOf(sender.url) === ROOM_TBA_ORIGIN)
+      : openEnrollmentForApply(message);
+    task.then(result => {
+      if (result.code === 'LOGIN_OPENED' && originOf(sender.url) === ROOM_TBA_ORIGIN) {
+        waitingPlannerId = sender.tab?.id ?? null;
+      }
+      sendResponse(result);
+    }, () => sendResponse({ ok: false, error: 'Could not reach AMIS enrollment.' }));
     return true;
   }
   if (message?.type === 'AMIS_CLASS_CREDENTIALS') {
@@ -457,6 +630,12 @@ chrome.action.setBadgeBackgroundColor({ color: '#7b1113' });
 showBadge();
 chrome.storage.onChanged.addListener(changes => {
   if (changes.newGrades || changes.updateReady) showBadge();
+  // A session may expire between confirmation and the enrollment page.
+  // Reuse that interrupted tab for sign-in, just like a preflight redirect.
+  const run = changes[APPLY_STATE_KEY]?.newValue;
+  if (run?.code === 'LOGIN_OPENED' && run.loggedOut && !run.active && run.runnerTabId != null) {
+    void rememberLoginTab(run.runnerTabId);
+  }
 });
 
 // A downloaded update waits for the Update button in the popup.

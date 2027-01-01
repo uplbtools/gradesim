@@ -1,13 +1,65 @@
 (function () {
   'use strict';
   const data = globalThis.GradeSimAmis;
-  const AMIS_ORIGIN = 'https://amis.uplb.edu.ph';
   const WAIT_MESSAGE = 'Please wait for the program to apply your schedule. Do not close or refresh.';
-  const DONE_MESSAGE = 'New schedule application done.';
   const APPLY_TTL_MS = 2 * 60 * 1000;
   let cache = null;
   let applyState = null;
   let applyNotice = null;
+  let heartbeat = null;
+  const bridge = globalThis.GradeSimPlannerBridge;
+  const hasNativeApply = () => Boolean(document.querySelector?.('[data-gradesim-apply-native="true"]'));
+
+  let checkingOnFocus = false;
+  let authCheckSequence = 0;
+  let checkedPlanner = false;
+  async function checkAuth(requestId, openLogin = false) {
+    if (!requestId && checkingOnFocus) return;
+    const sequence = ++authCheckSequence;
+    if (!requestId) checkingOnFocus = true;
+    let result;
+    try {
+      result = await chrome.runtime.sendMessage({ type: 'AMIS_AUTH_CHECK', openLogin });
+    } catch {
+      result = { code: 'BRIDGE_UNREACHABLE', error: 'Reload the planner to reconnect GradeSim.' };
+    }
+    if (!requestId) checkingOnFocus = false;
+    const status = result?.status || 'bridge_unavailable';
+    if (sequence === authCheckSequence) document.documentElement.dataset.gradesimAuthStatus = status;
+    if (requestId) window.postMessage({
+      type: 'ROOM_TBA_AMIS_AUTH_RESULT', requestId, runId: requestId,
+      ok: Boolean(result?.ok), loggedIn: Boolean(result?.loggedIn), status, error: result?.error, code: result?.code,
+    }, location.origin);
+  }
+
+  if (bridge) {
+    chrome.runtime.onMessage?.addListener(message => {
+      if (message?.type === 'AMIS_SIGN_IN_RETURN' && hasNativeApply()) void checkAuth();
+    });
+    window.addEventListener('message', event => {
+      if (event.source !== window || event.origin !== location.origin) return;
+      const request = event.data;
+      if (!bridge.validId(request?.requestId)) return;
+      if (request.type === 'ROOM_TBA_AMIS_AUTH_CHECK') {
+        const openLogin = request.openLogin === true && window.parent === window
+          && hasNativeApply() && globalThis.navigator?.userActivation?.isActive === true;
+        void checkAuth(request.requestId, openLogin);
+      }
+      if (request.type === 'ROOM_TBA_APPLY_AMIS' && window.parent === window && hasNativeApply()) {
+        bridge.forwardApply(request, result => {
+          if (result.loggedOut || result.code === 'LOGIN_OPENED') {
+            ++authCheckSequence;
+            document.documentElement.dataset.gradesimAuthStatus = 'not_logged_in';
+          }
+          window.postMessage(result, location.origin);
+        });
+      }
+    });
+    window.addEventListener('focus', () => {
+      if (hasNativeApply()) void checkAuth();
+    });
+    document.documentElement.dataset.gradesimApplyVersion = '1';
+  }
   const roots = new WeakMap();
   const connectViews = new Set();
   const disabledHostControls = new Map();
@@ -17,7 +69,8 @@
 
   function isApplyActive(state, now = Date.now()) {
     if (!state?.active) return false;
-    const stamp = Math.max(Number(state.startedAt) || 0, Number(state.updatedAt) || 0);
+    const beat = heartbeat?.requestId === state.requestId ? heartbeat?.at ?? heartbeat : 0;
+    const stamp = Math.max(Number(state.startedAt) || 0, Number(state.updatedAt) || 0, Number(beat) || 0);
     return stamp > 0 && now - stamp < APPLY_TTL_MS;
   }
 
@@ -110,7 +163,8 @@
 
   function syncLockState() {
     applyState = normalizeApplyState(applyState);
-    const locked = isApplyActive(applyState);
+    const native = hasNativeApply();
+    const locked = !native && isApplyActive(applyState);
     if (locked) {
       for (const ctrl of document.querySelectorAll?.('button, input, select, textarea, a') || []) {
         if (!disabledHostControls.has(ctrl)) {
@@ -136,12 +190,13 @@
 
     for (const view of connectViews) {
       view.button.disabled = locked || view.refreshing;
-      view.applyButton.disabled = locked;
+      view.applyButton.hidden = native;
+      view.applyButton.disabled = native || locked;
       view.cancelButton.disabled = locked;
       view.confirmButton.disabled = locked;
       view.lockOverlay.hidden = !locked;
       view.lockOverlay.setAttribute('aria-hidden', locked ? 'false' : 'true');
-      const noticeText = !locked
+      const noticeText = !native && !locked
         ? (typeof applyNotice === 'string' ? applyNotice : applyNotice?.message || '')
         : '';
       if (view.applyNotice.textContent !== noticeText) view.applyNotice.textContent = noticeText;
@@ -150,6 +205,11 @@
   }
 
   function render() {
+    // A passive check on planner mount can show sign-in help without
+    // opening a tab. The planner may mount after the content script loads.
+    const nativePlanner = bridge && window.parent === window && hasNativeApply();
+    if (nativePlanner && !checkedPlanner) void checkAuth();
+    checkedPlanner = nativePlanner;
     for (const slot of document.querySelectorAll('[data-amis-instructor]')) {
       let view = roots.get(slot);
       if (!view) {
@@ -316,37 +376,25 @@
           courses,
           startedAt: Date.now(),
         };
-        applyState = payload;
-        applyNotice = null;
-        syncLockState();
-        await chrome.storage.local.set?.({ amisApplySchedule: payload, amisApplyNotice: null });
-        if (globalThis.window?.parent && globalThis.window.parent !== globalThis.window) {
-          globalThis.window.parent.postMessage({ type: 'ROOM_TBA_APPLY_AMIS', payload }, AMIS_ORIGIN);
-        } else if (chrome.runtime?.sendMessage) {
-          try {
-            const res = await chrome.runtime.sendMessage({ type: 'AMIS_APPLY_SCHEDULE', payload });
-            if (!res?.ok) {
-              const error = res?.error || 'Could not open AMIS enrollment. Your planner schedule is unchanged.';
-              applyState = { ...payload, active: false, status: 'failed', message: error };
-              applyNotice = { message: error, error: true, at: Date.now() };
-              await chrome.storage.local.set?.({ amisApplySchedule: applyState, amisApplyNotice: applyNotice });
-              status.textContent = error;
-            }
-          } catch {
-            const error = 'Could not reach the GradeSim extension background. Your planner schedule is unchanged.';
-            applyState = { ...payload, active: false, status: 'failed', message: error };
-            applyNotice = { message: error, error: true, at: Date.now() };
-            await chrome.storage.local.set?.({ amisApplySchedule: applyState, amisApplyNotice: applyNotice });
-            status.textContent = error;
-          }
+        // The background is the sole owner of the handoff. A rejected
+        // request must never overwrite an active run from another tab.
+        confirmButton.disabled = true;
+        try {
+          const result = await chrome.runtime.sendMessage({ type: 'AMIS_APPLY_SCHEDULE', payload });
+          if (!result?.ok) status.textContent = result?.error || 'Could not open AMIS enrollment.';
+        } catch {
+          status.textContent = 'Reload the planner and check GradeSim.';
+        } finally {
+          syncLockState();
         }
       });
 
       syncLockState();
     }
-    if (usable() && cache.classes && posted !== cache.fetchedAt && document.querySelector('[data-amis-connect]')) {
+    const slot = document.querySelector?.('[data-amis-connect]');
+    if (usable() && Array.isArray(cache.classes) && slot && posted !== cache.fetchedAt) {
       posted = cache.fetchedAt;
-      window.postMessage({ type: 'ROOM_TBA_LIVE_CLASSES', term: Number(cache.term), classes: cache.classes }, location.origin);
+      window.postMessage({ type: 'ROOM_TBA_LIVE_CLASSES', term: Number(cache.term), classes: data.roomTbaClasses(cache.classes) }, location.origin);
     }
     syncLockState();
     document.documentElement.dataset.gradesimConnected = 'true';
@@ -356,7 +404,8 @@
     scheduled = true;
     requestAnimationFrame(() => { scheduled = false; render(); });
   };
-  chrome.storage.local.get(['amisInstructors', 'amisApplySchedule', 'amisApplyNotice']).then(value => {
+  chrome.storage.local.get(['amisInstructors', 'amisApplySchedule', 'amisApplyNotice', 'amisApplyHeartbeat']).then(value => {
+    heartbeat = value?.amisApplyHeartbeat;
     cache = value?.amisInstructors;
     applyState = normalizeApplyState(value?.amisApplySchedule);
     applyNotice = value?.amisApplyNotice || null;
@@ -364,10 +413,11 @@
     schedule();
   });
   chrome.storage.onChanged.addListener(changes => {
+    if (changes.amisApplyHeartbeat) heartbeat = changes.amisApplyHeartbeat.newValue;
     if (changes.amisInstructors) cache = changes.amisInstructors.newValue;
     if (changes.amisApplySchedule) applyState = normalizeApplyState(changes.amisApplySchedule.newValue);
     if (changes.amisApplyNotice) applyNotice = changes.amisApplyNotice.newValue || null;
-    if (changes.amisInstructors || changes.amisApplySchedule || changes.amisApplyNotice) {
+    if (changes.amisInstructors || changes.amisApplySchedule || changes.amisApplyNotice || changes.amisApplyHeartbeat) {
       syncLockState();
       schedule();
     }
