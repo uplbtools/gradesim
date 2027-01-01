@@ -39,5 +39,12 @@
     return compact;
   };
 
-  globalThis.GradeSimAmis = { key, instructors, offering, maxAge: 60 * 60 * 1000 };
+  // Room TBA reads course_code on the section and inherits it for embedded
+  // lectures. Adapt at send time so previously cached offerings work too.
+  const roomTbaClasses = classes => classes.map(row => ({
+    ...row,
+    course_code: row.course?.course_code || row.course_code,
+  }));
+
+  globalThis.GradeSimAmis = { key, instructors, offering, roomTbaClasses, maxAge: 60 * 60 * 1000 };
 })();

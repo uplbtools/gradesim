@@ -98,11 +98,15 @@ async function page(pages, tokenChange = false) {
   vm.runInContext(source('amis-data'), standalone);
   vm.runInContext(source('room-tba'), standalone);
   await Promise.resolve();
-  roomChanged({ amisInstructors: { newValue: { term: '1262', fetchedAt: Date.now(), names: {}, classes: [{ section: 'A' }] } } });
+  const cachedLab = JSON.parse(sent);
+  roomChanged({ amisInstructors: { newValue: { term: '1262', fetchedAt: Date.now(), names: {}, classes: [cachedLab] } } });
   roomAnimation(); roomAnimation();
   assert.strictEqual(posts.length, 1, 'live classes go to the standalone planner once per fetch');
   assert.strictEqual(posts[0][0].type, 'ROOM_TBA_LIVE_CLASSES');
   assert.strictEqual(posts[0][0].term, 1262);
+  assert.strictEqual(posts[0][0].classes[0].course_code, 'CMSC 12');
+  assert.strictEqual(posts[0][0].classes[0].parent.section, 'A');
+  assert.strictEqual(cachedLab.course_code, undefined, 'the compact cache stays unchanged');
   assert.strictEqual(posts[0][1], 'https://room-tba.uplb.tools');
 
   let backupBlob;
@@ -129,31 +133,27 @@ async function page(pages, tokenChange = false) {
   assert(/function dismissApplyNotice\(/.test(applyAutomation) && /applyNoticeTimer/.test(applyAutomation)
     && /pointer-events:none/.test(applyAutomation),
     'the apply notice fades out and never blocks the AMIS account menu');
-  assert(/function pressKey\(/.test(applyAutomation), 'Remove controls use the keyboard event fallback');
-  assert(/enableBookmarkedRemove/.test(applyAutomation), 'disabled Remove controls are handled for bookmarked rows');
+  assert(/function pressKey\(/.test(applyAutomation), 'search controls use the keyboard event fallback');
+  assert(/canRemoveBookmark/.test(applyAutomation), 'Remove requires an enabled control on a bookmarked row');
   assert(/const maxRemovals = 100/.test(applyAutomation), 'removal processing has a finite retry bound');
   assert(/const ADD_PHASE_ENABLED = true/.test(applyAutomation), 'the verified indexed Add phase is enabled after removal');
-  assert(/while \(addStack\.length\)/.test(applyAutomation), 'course addition drains a LIFO addStack');
-  assert(/const topCourse = addStack\[addStack\.length - 1\]/.test(applyAutomation), 'the top of addStack is processed first');
-  assert(/await popTop\(\)/.test(applyAutomation), 'a course is popped only after it is Bookmarked');
-  assert(/function retryTopAdd\(/.test(applyAutomation), 'an unconfirmed Add is retried through the ladder');
-  assert(/function activateAddControl\(/.test(applyAutomation), 'Add controls are activated through a fallback ladder');
+  assert(/submitted\.has\(course\.courseCode\)/.test(applyAutomation), 'a reload must not replay in-flight additions');
+  assert(/submittedCourses = \[\.\.\.submitted\][\s\S]+await setApplyState[\s\S]+fireAddRequest\(candidate/.test(applyAutomation),
+    'the list of in-flight Adds is persisted before clicking');
+  assert(/outstanding\.every\(course => enlistmentHasBookmarkedCourse\(course, snapshot\)\)/.test(applyAutomation), 'each batch checks one consistent snapshot');
   assert(/function fireAddRequest\(/.test(applyAutomation), 'Add is clicked without blocking on the response');
   assert(/function addCandidates\(/.test(applyAutomation) === false, 'the broad-search candidate scan is gone');
   assert(/function burstRemoveCourses\(/.test(applyAutomation), 'existing courses are removed in one burst');
-  assert(/async function removeExistingCourses\(state\) \{\n    assertNoHeldCourses\(\);/.test(applyAutomation)
-    && (applyAutomation.match(/^\s+assertNoHeldCourses\(\);$/gm) || []).length >= 3
+  assert(/async function removeExistingCourses\(state\) \{\r?\n    assertNoHeldCourses\(\);/.test(applyAutomation)
+    && /round < maxRemovals; round\+\+\) \{\s+assertNoHeldCourses\(\);/.test(applyAutomation)
     && /controlsIn\(scope\)\.some\(control => controlHasLabel\(control, 'CANCEL'\)\)/.test(applyAutomation),
     'held courses stop the apply before anything is removed and are rechecked before every removal round');
   assert(!/findRowButton\([^)]*'CANCEL'\)|enlistmentAction\('CANCEL'\)/.test(applyAutomation),
     'apply never presses Cancel, which only enlisted courses offer');
   assert(/function removalWorkload\(/.test(applyAutomation), 'removal polling uses a cheap counter');
-  assert(/function waitForEnlistmentClear\(/.test(applyAutomation), 'removal waits for the table to clear');
+  assert(/function removalComplete\(kept\)/.test(applyAutomation), 'removal waits for only exact matches to remain');
   assert(/if \(removalWorkload\(\) > 0\) return false/.test(applyAutomation), 'emptiness still rejects a live Remove');
-  assert(/AMIS Active Enlistment is not blank yet/.test(applyAutomation), 'addition still refuses to start on a non-blank enlistment');
-  for (const rung of ['prototype-click', 'pointer-sequence', 'enter-key', 'space-key', 'form-submit']) {
-    assert(applyAutomation.includes(`['${rung}'`), `the Add ladder keeps the ${rung} fallback`);
-  }
+  assert(/if \(!removalComplete\(kept\)\)/.test(applyAutomation), 'addition refuses to start with unexpected bookmarks');
   assert(/function fillSearchFields\(/.test(applyAutomation), 'Course Code and Section fields are filled and verified');
   assert(/function runFilterSearch\(/.test(applyAutomation), 'Apply Filter is triggered with a results wait');
   assert(/function observedAddControls\(/.test(applyAutomation), 'green Add controls are discovered by selector');
@@ -161,7 +161,7 @@ async function page(pages, tokenChange = false) {
   assert(/function textAddControls\(/.test(applyAutomation), 'Add controls are discovered by exact text via XPath');
   assert(!/const ADD_LABEL_BLOCK = .*ENLIST/.test(applyAutomation), 'Add labels are not rejected for mentioning Enlist');
   assert(/function enlistmentHasBookmarkedCourse\(/.test(applyAutomation), 'Bookmarked verification reads Active Enlistment rows');
-  assert(/targets\.every\(section => rows\.some/.test(applyAutomation), 'Bookmarked verification unions lecture and lab rows');
+  assert(/targets\.every\(section => labels\.some/.test(applyAutomation), 'Bookmarked verification unions lecture and lab labels');
   assert(/button\.bg-red-500/.test(applyAutomation), 'the inspected AMIS Remove button selector is used');
   assert(!/while\s*\(\s*true\s*\)/.test(applyAutomation), 'AMIS automation must not use an unbounded busy loop');
   assert(!/enlist(?:Button)?\.click\(/i.test(applyAutomation), 'planned courses must never be added using Enlist');
@@ -228,7 +228,7 @@ async function page(pages, tokenChange = false) {
         if (String(url).includes('student_enlistment')) {
           return { ok: true, status: 200, json: async () => ({ nextSchedule: { term_id: 1262 } }) };
         }
-        return { ok: true, status: 200, json: async () => ({ classes: { data: [], last_page: 1 } }) };
+        return { ok: true, status: 200, json: async () => ({ classes: { data: [row], last_page: 1 } }) };
       },
     };
     vm.createContext(context);
@@ -298,6 +298,7 @@ async function page(pages, tokenChange = false) {
   assert.strictEqual(ui.tabRoomTba.getAttribute('aria-selected'), 'true');
   const livePost = rtbaFrame.posted.findIndex(entry => entry.data.type === 'ROOM_TBA_LIVE_CLASSES');
   assert(livePost >= 0 && Array.isArray(rtbaFrame.posted[livePost].data.classes), 'ready Room TBA gets the live AMIS classes');
+  assert.strictEqual(rtbaFrame.posted[livePost].data.classes[0].course_code, 'CMSC 12');
   assert(!/faculties|formatted_name/.test(JSON.stringify(rtbaFrame.posted[livePost].data)));
   rtbaFrame.posted.splice(livePost, 1);
   assert.strictEqual(rtbaFrame.posted.length, 1);
@@ -349,6 +350,8 @@ async function page(pages, tokenChange = false) {
   let bgFetchToken = 'Bearer synthetic-token';
   let bgRejectLargePage = false;
   let bgTabs = [];
+  const createdTabs = [];
+  const updatedTabs = [];
   let bgTabMessages = {};
   const bgFetch = async (url, options) => {
     bgFetchCalls += 1;
@@ -388,8 +391,9 @@ async function page(pages, tokenChange = false) {
       action: { setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {} },
       tabs: {
         query: async () => bgTabs,
-        create: async () => ({ id: 1 }),
-        update: async () => {},
+        create: async opts => { createdTabs.push(opts); return { id: 1 }; },
+        get: async id => ({ id, url: createdTabs.at(-1)?.url }),
+        update: async (id, opts) => { updatedTabs.push({ id, ...opts }); },
         sendMessage: async (tabId, message) => bgTabMessages[tabId]?.(message),
       },
       runtime: {
@@ -433,8 +437,24 @@ async function page(pages, tokenChange = false) {
   assert.strictEqual(bgStore.amisInstructors, undefined);
   assert.strictEqual(bgStore.unknownKey, undefined);
 
+  const sender = { url: 'https://room-tba.uplb.tools/planner', frameId: 0 };
+  const auth = { type: 'AMIS_AUTH_CHECK', openLogin: true };
+  await sendBackground({ type: 'AMIS_AUTH_CHECK' }, sender);
+  await sendBackground(auth, { ...sender, frameId: 2 });
+  await sendBackground(auth, { url: 'https://evil.example' });
+  assert.equal(createdTabs.length, 0, 'passive and untrusted requests cannot open login');
+  const redirects = await Promise.all([sendBackground(auth, sender), sendBackground(auth, sender)]);
+  assert(redirects.every(r => r.code === 'LOGIN_OPENED' && r.loggedOut));
+  assert.deepStrictEqual(plain(createdTabs), [{ url: 'https://amis.uplb.edu.ph/', active: true }]);
+  await sendBackground(auth, sender);
+  assert.equal(createdTabs.length, 1);
+  assert.deepStrictEqual(plain(updatedTabs.at(-1)), { id: 1, active: true });
+  assert.equal(bgStore.amisApplySchedule, undefined);
   // AMIS_APPLY_SCHEDULE accepts UPLB course codes with periods (ENSC 10.1).
+  bgTabs = [{ id: 7, url: 'https://amis.uplb.edu.ph/student/home' }];
+  bgTabMessages = { 7: message => message.type === 'AMIS_LOGIN_STATUS' ? { loggedIn: true } : null };
   const applyResult = await sendBackground({
+    requestId: 'test-run',
     type: 'AMIS_APPLY_SCHEDULE',
     payload: {
       term: 1262,
@@ -447,6 +467,10 @@ async function page(pages, tokenChange = false) {
   assert.deepStrictEqual(plain(applyResult), { ok: true, tabId: 1 });
   assert(bgStore.amisApplySchedule?.courses?.some(course => course.courseCode === 'ENSC 10.1'),
     'a course code with a period is accepted for AMIS apply');
+  assert.strictEqual(bgStore.amisApplySchedule.requestId, 'test-run');
+  assert.strictEqual(bgStore.amisApplySchedule.runnerTabId, 1);
+  bgTabs = [];
+  bgTabMessages = {};
   assert(bgStore.amisApplySchedule.courses.some(course => course.courseCode === 'IE 151'));
 
   // AMIS class refresh runs in the background, maps compact rows, and never

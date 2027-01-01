@@ -36,6 +36,7 @@
       "js": [
         "content.js",
         "amis-data.js",
+        "planner-bridge.js",
         "amis-planner.js"
       ],
       "run_at": "document_idle"
@@ -46,6 +47,7 @@
       ],
       "js": [
         "amis-data.js",
+        "planner-bridge.js",
         "room-tba.js"
       ],
       "run_at": "document_idle",
