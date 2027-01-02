@@ -23,13 +23,15 @@ const AMIS_RESPONSE = {
   student: { name: 'Juan', address: 'somewhere' },
 };
 
-async function page({ token, status = 200, body = AMIS_RESPONSE, stored = {}, amis = {} }) {
+async function page({ token, status = 200, body = AMIS_RESPONSE, stored = {}, amis = {}, changeOn, nextToken }) {
   const store = { ...stored };
   const calls = [];
   let listener;
   const ctx = {
+    AbortSignal,
     localStorage: { getItem: k => (k === 'auth._token.local' ? token : null) },
     fetch: async (url, opts) => {
+      if (changeOn && url.includes(changeOn)) token = nextToken;
       if (!url.includes('/students/grades')) {
         const key = Object.keys(amis).find(k => url.includes(k));
         return { ok: !!key, status: key ? 200 : 404, json: async () => amis[key] };
@@ -106,10 +108,24 @@ async function page({ token, status = 200, body = AMIS_RESPONSE, stored = {}, am
   assert.strictEqual(p.store.newGrades, undefined);
 
   // Logged out: no token (Nuxt writes "false") means no request.
-  p = await page({ token: 'false' });
-  assert.strictEqual(p.calls.length, 0);
-  assert.strictEqual(p.store.lastError, 'not-logged-in');
-  assert.strictEqual(p.store.gradesData, undefined);
+  for (const token of ['false', 'null', 'undefined', 'Bearer false', '   ', null]) {
+    p = await page({ token, stored: { fetchedAt: Date.now() } });
+    assert.strictEqual(p.calls.length, 0);
+    assert.strictEqual(p.store.lastError, 'not-logged-in');
+    assert.strictEqual(p.store.gradesData, undefined);
+  }
+  p = await page({ token: 'abc', stored: { fetchedAt: Date.now(), lastError: 'not-logged-in' } });
+  assert.strictEqual(p.calls.length, 1, 'check a new login even if the old grade cache is fresh');
+  assert.strictEqual(p.store.lastError, null);
+
+  for (const changeOn of ['/students/grades', '/auth/user']) {
+    for (const nextToken of ['false', 'other-account']) {
+      p = await page({ token: 'abc', changeOn, nextToken });
+      assert.strictEqual(p.store.gradesData, undefined, 'discard a response from a previous session');
+      assert.strictEqual(p.store.fetchedAt, undefined);
+      assert.strictEqual(p.store.enlisted, undefined);
+    }
+  }
 
   // Expired token: AMIS answers 401.
   p = await page({ token: 'Bearer old', status: 401, body: { message: 'Unauthenticated.' } });

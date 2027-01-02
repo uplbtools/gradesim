@@ -89,7 +89,8 @@ async function page(pages, tokenChange = false) {
   const posts = [];
   let roomChanged, roomAnimation;
   const standalone = vm.createContext({
-    document: { createElement: element, documentElement: { dataset: {} }, querySelectorAll: () => [], querySelector: () => ({}) },
+    document: { createElement: element, documentElement: { dataset: {} }, querySelectorAll: () => [],
+      querySelector: sel => sel === '[data-amis-connect]' ? {} : null },
     window: { postMessage: (message, origin) => posts.push([message, origin]) }, location: { origin: 'https://room-tba.uplb.tools' },
     requestAnimationFrame: callback => { roomAnimation = callback; }, setInterval() {},
     MutationObserver: class { observe() {} },
@@ -452,7 +453,10 @@ async function page(pages, tokenChange = false) {
   assert.equal(bgStore.amisApplySchedule, undefined);
   // AMIS_APPLY_SCHEDULE accepts UPLB course codes with periods (ENSC 10.1).
   bgTabs = [{ id: 7, url: 'https://amis.uplb.edu.ph/student/home' }];
-  bgTabMessages = { 7: message => message.type === 'AMIS_LOGIN_STATUS' ? { loggedIn: true } : null };
+  bgTabMessages = { 7: message => message.type === 'AMIS_LOGIN_STATUS'
+    ? { loggedIn: true, token: 'Bearer synthetic-account', sessionId: 'synthetic-session' } : null };
+  const probe = await sendBackground({ type: 'AMIS_AUTH_CHECK' }, sender);
+  assert.deepStrictEqual(plain(probe), { ok: true, loggedIn: true, status: 'authenticated' });
   const applyResult = await sendBackground({
     requestId: 'test-run',
     type: 'AMIS_APPLY_SCHEDULE',
@@ -469,6 +473,12 @@ async function page(pages, tokenChange = false) {
     'a course code with a period is accepted for AMIS apply');
   assert.strictEqual(bgStore.amisApplySchedule.requestId, 'test-run');
   assert.strictEqual(bgStore.amisApplySchedule.runnerTabId, 1);
+  assert.doesNotMatch(JSON.stringify(bgStore), /synthetic-account|synthetic-session/);
+  const runner = { type: 'AMIS_RUNNER_ID', requestId: 'test-run', token: 'Bearer synthetic-account', sessionId: 'synthetic-session' };
+  const tab = { url: 'https://amis.uplb.edu.ph/student/enrollment', tab: { id: 1 } };
+  assert.strictEqual((await sendBackground(runner, tab)).sameSession, true);
+  assert.strictEqual((await sendBackground({ ...runner, sessionId: 'changed' }, tab)).sameSession, false);
+  assert.strictEqual((await sendBackground(runner, { ...tab, tab: { id: 2 } })).sameSession, false);
   bgTabs = [];
   bgTabMessages = {};
   assert(bgStore.amisApplySchedule.courses.some(course => course.courseCode === 'IE 151'));

@@ -1942,6 +1942,12 @@ function drawHomeGwaCard(canvas, data) {
 /* ---------- Grade refresh, backup and clear data (platform) ---------- */
 
 const SYNC_ERROR_STATES = {
+  'session-changed': {
+    title: 'AMIS account changed',
+    emptyHint: 'Check which account is active in AMIS, then press Refresh grades.',
+    banner: 'Your AMIS session changed. Check the account in AMIS and press Refresh to update your saved grades.',
+    openAmis: true,
+  },
   'not-logged-in': {
     title: 'Signed out of AMIS',
     emptyHint: 'Log in to AMIS in a tab, then come back and press Refresh grades.',
@@ -2019,17 +2025,19 @@ async function refreshGrades() {
   };
   setBusy(true);
   try {
-    const [tab] = await chrome.tabs.query({ url: 'https://amis.uplb.edu.ph/*' });
-    if (!tab) { showSyncError('no-tab'); return; }
+    const tabs = await chrome.tabs.query({ url: 'https://amis.uplb.edu.ph/*' });
+    if (!tabs.length) { showSyncError('no-tab'); return; }
     showNotice($('syncNotice'), { tone: 'info', icon: 'clock', body: 'Getting your grades from AMIS.' });
     let res;
-    try {
-      res = await chrome.tabs.sendMessage(tab.id, { type: 'FETCH_GRADES', force: true });
-    } catch (e) {
-      showSyncError('no-answer');
-      return;
+    for (const tab of tabs.sort((a, b) => Number(!!b.active) - Number(!!a.active))) {
+      try {
+        res = await chrome.tabs.sendMessage(tab.id, { type: 'FETCH_GRADES', force: true });
+        if (res) break;
+      } catch { /* A tab opened before installation may have no content script. */ }
     }
-    if (res && res.lastError) { showSyncError(res.lastError); return; }
+    if (!res) { showSyncError('no-answer'); return; }
+    if (res.lastError) { showSyncError(res.lastError); return; }
+    if (!res.ok) { showSyncError('amis-error'); return; }
     showSyncError(null);
     await loadGradesData();
   } finally {

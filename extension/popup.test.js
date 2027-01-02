@@ -261,5 +261,24 @@ function createPopupEnv(initialStore = {}, tabQueryImpl = async () => [], sendMe
   assert.strictEqual(refreshEnv.getEl('latestSemValue').textContent, '1.2917', 'failed refresh must keep last good capture');
   assert(refreshEnv.getEl('syncNotice').textContent.includes('Showing your last saved grades'));
 
+  const queried = [];
+  const staleTabs = createPopupEnv(
+    { gradesData: null }, async () => [{ id: 1 }, { id: 2, active: true }, { id: 3 }],
+    async id => {
+      queried.push(id);
+      if (id === 2) throw new Error('No listener');
+      if (id === 1) return undefined;
+      return { ok: false, lastError: 'session-changed' };
+    },
+  );
+  await staleTabs.context.loadGradesData();
+  await staleTabs.context.refreshGrades();
+  assert.deepStrictEqual(queried, [2, 1, 3]);
+  assert.strictEqual(staleTabs.getEl('noDataTitle').textContent, 'AMIS account changed');
+  const missingReply = createPopupEnv({ gradesData: null }, async () => [{ id: 1 }], async () => undefined);
+  await missingReply.context.loadGradesData();
+  await missingReply.context.refreshGrades();
+  assert.strictEqual(missingReply.getEl('noDataTitle').textContent, 'AMIS tab needs a reload');
+
   console.log('popup.test.js: semestral hero, rules.js standing, stale capture, error states, refresh lock, and static checks pass');
 })().catch(error => { console.error(error); process.exit(1); });

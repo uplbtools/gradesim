@@ -24,8 +24,8 @@
 
   // AMIS (Nuxt auth) keeps the token here and writes the string "false" on logout.
   function authToken() {
-    const t = localStorage.getItem('auth._token.local');
-    if (!t || t === 'false') return null;
+    const t = localStorage.getItem('auth._token.local')?.trim();
+    if (!t || /^(?:Bearer\s+)?(?:false|null|undefined)$|^Bearer$/i.test(t)) return null;
     return t.startsWith('Bearer ') ? t : `Bearer ${t}`;
   }
 
@@ -60,6 +60,10 @@
     return headers;
   }
 
+  function sameSession(a, b) {
+    return a?.Authorization === b?.Authorization && a?.['X-Session-Id'] === b?.['X-Session-Id'];
+  }
+
   // A lab or recit row carries its lecture as `parent`.
   function classRefs(rows) {
     const refs = new Map();
@@ -74,9 +78,10 @@
   }
 
   // Enlisted classes for the sem in session and the one being enlisted, or {} when AMIS can't say.
-  async function fetchEnlisted(headers) {
+  async function fetchEnlisted(headers, signal) {
     const get = async path => {
-      const res = await fetch(`${BASE}${path}`, { credentials: 'include', headers });
+      if (!sameSession(headers, authHeaders())) throw new Error('AMIS session changed.');
+      const res = await fetch(`${BASE}${path}`, { credentials: 'include', headers, signal });
       if (!res.ok) throw new Error(path);
       return res.json();
     };
@@ -104,11 +109,10 @@
     }
   }
 
-  async function fetchGrades() {
-    const headers = authHeaders();
+  async function fetchGrades(headers, signal) {
     if (!headers) return { lastError: 'not-logged-in' };
     try {
-      const res = await fetch(API, { credentials: 'include', headers });
+      const res = await fetch(API, { credentials: 'include', headers, signal });
       if (res.status === 401 || res.status === 403) return { lastError: 'not-logged-in' };
       if (!res.ok) return { lastError: 'amis-error' };
       const data = await res.json();
@@ -128,31 +132,43 @@
 
   // Resolves to { ok, lastError, fetchedAt, skipped? }.
   async function refresh(force) {
-    if (!force) {
-      const { fetchedAt } = await chrome.storage.local.get('fetchedAt');
-      if (fetchedAt && Date.now() - fetchedAt < MAX_AGE_MS) return { ok: true, skipped: true, lastError: null, fetchedAt };
+    if (!force && authToken()) {
+      const [{ fetchedAt }, { lastError }] = await Promise.all([
+        chrome.storage.local.get('fetchedAt'), chrome.storage.local.get('lastError'),
+      ]);
+      if (authToken() && lastError !== 'not-logged-in' && fetchedAt && Date.now() - fetchedAt < MAX_AGE_MS) {
+        return { ok: true, skipped: true, lastError: null, fetchedAt };
+      }
     }
-    if (!inFlight) {
-      inFlight = fetchGrades()
-        .then(async result => {
-          if (result.lastError !== 'not-logged-in') Object.assign(result, await fetchEnlisted(authHeaders()));
-          const { gradesData: old } = await chrome.storage.local.get('gradesData');
-          const added = old && result.gradesData ? changedGrades(old, result.gradesData) : 0;
-          if (added) result.newGrades = added + ((await chrome.storage.local.get('newGrades')).newGrades || 0);
-          await chrome.storage.local.set(result);
-          return { ok: !result.lastError, lastError: result.lastError, fetchedAt: result.fetchedAt };
-        })
-        .finally(() => { inFlight = null; });
-    }
-    return inFlight;
+    const headers = authHeaders();
+    if (inFlight && sameSession(inFlight.headers, headers)) return inFlight.promise;
+    const run = { headers };
+    inFlight = run;
+    // A second login must never join the first account's request or combine
+    // its late grades response with the second account's enlistments.
+    const signal = AbortSignal.timeout(15000);
+    run.promise = fetchGrades(headers, signal).then(async result => {
+      if (result.lastError !== 'not-logged-in' && sameSession(headers, authHeaders())) {
+        Object.assign(result, await fetchEnlisted(headers, signal));
+      }
+      const { gradesData: old } = await chrome.storage.local.get('gradesData');
+      const added = old && result.gradesData ? changedGrades(old, result.gradesData) : 0;
+      if (added) result.newGrades = added + ((await chrome.storage.local.get('newGrades')).newGrades || 0);
+      if (inFlight !== run || !sameSession(headers, authHeaders())) {
+        return { ok: false, lastError: authToken() ? 'session-changed' : 'not-logged-in' };
+      }
+      await chrome.storage.local.set(result);
+      return { ok: !result.lastError, lastError: result.lastError, fetchedAt: result.fetchedAt };
+    }).finally(() => { if (inFlight === run) inFlight = null; });
+    return run.promise;
   }
 
   // The popup's Refresh button sends { type: 'FETCH_GRADES', force: true }.
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!message || message.type !== 'FETCH_GRADES') return false;
-    refresh(!!message.force).then(sendResponse);
+    refresh(!!message.force).then(sendResponse, () => sendResponse({ ok: false, lastError: 'amis-error' }));
     return true;
   });
 
-  refresh(false);
+  refresh(false).catch(() => {});
 })();

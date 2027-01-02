@@ -20,31 +20,50 @@
   let live = null;
   // The class cache must survive AMIS page loads: schedule generation on the
   // planner reads it, so wiping it here emptied every schedule run.
-  let previousToken = localStorage.getItem('auth._token.local');
+  let previousSession = classCredentials();
   let liveSender = null;
   chrome.storage.onChanged?.addListener((changes, areaName) => {
     if (areaName === 'local' && changes.amisInstructors) liveSender?.();
   });
 
-  async function get(path) {
-    const token = localStorage.getItem('auth._token.local');
-    if (!token || token === 'false') throw new Error('Log in to AMIS, then try again.');
+  function sessionError(loggedOut) {
+    return loggedOut
+      ? Object.assign(new Error('Log in to AMIS, then try again.'), { code: 'LOGIN_REQUIRED' })
+      : Object.assign(new Error('Your AMIS session changed. Check Active Enlistment before applying again.'),
+        { code: 'AMIS_SESSION_CHANGED' });
+  }
+
+  function sameSession(a, b) {
+    return a?.token === b?.token && a?.sessionId === b?.sessionId;
+  }
+
+  function requireSession(expected) {
+    const current = classCredentials();
+    if (!current || !sameSession(current, expected)) throw sessionError(!current);
+  }
+
+  async function get(path, timeout = 30000) {
+    const credentials = classCredentials();
+    if (!credentials) throw sessionError(true);
+    const { token, sessionId } = credentials;
     const headers = { Accept: 'application/json', Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}` };
-    const session = localStorage.getItem('x-session-id');
-    if (session) headers['X-Session-Id'] = session;
-    const response = await fetch(`${BASE}${path}`, { headers, credentials: 'include', signal: AbortSignal.timeout(30000) });
+    if (sessionId) headers['X-Session-Id'] = sessionId;
+    const response = await fetch(`${BASE}${path}`, { headers, credentials: 'include', signal: AbortSignal.timeout(timeout) });
+    requireSession(credentials);
     if (response.status === 401 || response.status === 403) {
-      throw new Error('Log in to AMIS, then try again.');
+      throw sessionError(true);
     }
     if (!response.ok) throw new Error('AMIS couldn’t load the classes. Try again.');
-    return response.json();
+    const payload = await response.json();
+    requireSession(credentials);
+    return payload;
   }
 
   // Compatibility fallback only. The normal refresh runs in the service
   // worker so the multi-megabyte class list never blocks this page.
   async function fetchInstructorsLocally(term) {
     const started = Date.now();
-    const token = localStorage.getItem('auth._token.local');
+    const credentials = classCredentials();
     const names = Object.create(null);
     const classes = [];
     for (let page = 1; ; page++) {
@@ -61,7 +80,7 @@
       if (page === last) break;
       await new Promise(resolve => setTimeout(resolve, 400));
     }
-    if (token !== localStorage.getItem('auth._token.local')) throw new Error('Your AMIS session changed. Try again.');
+    requireSession(credentials);
     const fetchedAt = Date.now();
     live = { term: Number(term), classes, fetchedAt };
     // Only replace the cache after every page succeeded. Removing it first
@@ -78,8 +97,8 @@
   }
 
   function classCredentials() {
-    const token = localStorage.getItem('auth._token.local');
-    if (!token || token === 'false') return null;
+    const token = localStorage.getItem('auth._token.local')?.trim();
+    if (!token || /^(?:Bearer\s+)?(?:false|null|undefined)$|^Bearer$/i.test(token)) return null;
     return { token, sessionId: localStorage.getItem('x-session-id') || '' };
   }
 
@@ -109,12 +128,16 @@
 
   async function activeTermId(forApply = false) {
     try {
-      const payload = await get('/scheduled-features/student_enlistment?role=student');
+      const payload = await get('/scheduled-features/student_enlistment?role=student', forApply ? 10000 : 30000);
       hideLoginNotice();
       const term = Number(payload?.activeTerm?.term_id || payload?.nextSchedule?.term_id);
       return Number.isSafeInteger(term) ? term : null;
     } catch (error) {
-      if (forApply) throw error;
+      if (forApply) {
+        requireApplySession();
+        if (error.name === 'TimeoutError') throw new Error('AMIS took too long to verify the term. Check enrollment and try again.');
+        throw error;
+      }
       return null;
     }
   }
@@ -199,6 +222,17 @@
   }
 
   let applyRunning = false;
+  let applySession = null;
+
+  function requireApplySession() {
+    if (!applyRunning) return;
+    if (onLoginPage()) throw sessionError(true);
+    requireSession(applySession);
+    if (!/^\/student\/enrollment\/?$/.test(location.pathname)) {
+      throw Object.assign(new Error('You left AMIS enrollment. Check Active Enlistment before retrying.'),
+        { code: 'AMIS_ROUTE_CHANGED' });
+    }
+  }
   let isApplyingLock = false;
   let applyState = null;
   let dialogControls = null;
@@ -401,13 +435,13 @@
     }, isError ? 12000 : 6000);
   }
 
+  function ignoreWaitTimeout(error) {
+    if (error.code === 'AMIS_WAIT_TIMEOUT') return null;
+    throw error;
+  }
+
   function waitUntil(check, { timeout = 30000, interval = FAST_POLL, description = 'AMIS page' } = {}) {
     return new Promise((resolve, reject) => {
-      // Fast path for rows already present, including synchronous AMIS updates.
-      try {
-        const ready = check();
-        if (ready) { resolve(ready); return; }
-      } catch { /* Wait for the next render. */ }
       let observer = null;
       let pollTimer = null;
       let timeoutTimer = null;
@@ -426,17 +460,24 @@
       };
       const poll = () => {
         if (safety?.locked) { finish(Object.assign(new Error(safety.message), { code: "HELD_COURSES" })); return; }
-        let result;
-        try { result = check(); } catch { result = null; }
-        if (result) finish(null, result);
+        try {
+          requireApplySession();
+          const result = check();
+          if (result) finish(null, result);
+        } catch (error) {
+          // Retry transient DOM errors, but always stop for session and safety errors.
+          if (typeof error?.code === 'string') finish(error);
+        }
       };
+      poll();
+      if (settled) return;
       if (typeof globalThis.MutationObserver === 'function' && document.documentElement) {
         observer = new MutationObserver(poll);
         observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
       }
       pollTimer = setInterval(poll, interval);
-      timeoutTimer = setTimeout(() => finish(new Error(`Timed out waiting for ${description}.`)), timeout);
-      poll();
+      timeoutTimer = setTimeout(() => finish(Object.assign(new Error(`Timed out waiting for ${description}.`),
+        { code: 'AMIS_WAIT_TIMEOUT' })), timeout);
     });
   }
 
@@ -487,15 +528,13 @@
       control.click();
     } catch { /* Try the framework-friendly pointer/mouse fallback below. */ }
     const clickDuration = Date.now() - clickStarted;
-    if (await waitUntil(check, { timeout: fallbackDelay, interval: 100 }).catch(() => false)) {
-      observer?.disconnect();
-      return true;
-    }
+    const ready = await waitUntil(check, { timeout: fallbackDelay, interval: 100 })
+      .catch(ignoreWaitTimeout).finally(() => observer?.disconnect());
+    if (ready) return true;
     const mayFallback = !observedMutation && clickDuration < 120
       && control.isConnected !== false && !control.disabled
       && control.getAttribute?.('aria-busy') !== 'true'
       && !control.closest?.('[aria-busy="true"]');
-    observer?.disconnect();
     if (mayFallback) dispatchMouseFallback(control);
     return waitUntil(check, { timeout, description });
   }
@@ -733,7 +772,7 @@
       if (check()) return true;
       acceptAmisConfirmation(action, pressed);
       return false;
-    }, { timeout, interval: 100 }).catch(() => false);
+    }, { timeout, interval: 100 }).catch(ignoreWaitTimeout);
   }
 
   function canRemoveBookmark(control, row) {
@@ -792,6 +831,7 @@
   function requireSafeEnrollment() {
     inspectEnrollment();
     if (safety?.locked) throw Object.assign(new Error(safety.message), { code: 'HELD_COURSES' });
+    requireApplySession();
   }
   if (safety && typeof MutationObserver === 'function') {
     enrollmentObserver = new MutationObserver(inspectEnrollment);
@@ -1244,7 +1284,7 @@
         const current = resultsForCourse(course);
         if (current && !visited.has(current.key)) return current;
         return !visited.size && Date.now() >= emptyAfter && noSearchResults() && { empty: true };
-      }, { timeout: SEARCH_RETRY_WINDOW, interval: 100 }).catch(() => null);
+      }, { timeout: SEARCH_RETRY_WINDOW, interval: 100 }).catch(ignoreWaitTimeout);
       if (!page || page.empty) return null;
       if (page.match) return page.match;
       visited.add(page.key);
@@ -1254,7 +1294,7 @@
         // results, or briefly disable Add while a previous request finishes.
         return waitUntil(() => addResultFor(course), {
           timeout: 250, interval: 50,
-        }).catch(() => null);
+        }).catch(ignoreWaitTimeout);
       }
       requireSafeEnrollment();
       next.click();
@@ -1287,7 +1327,7 @@
       let found = await runFilterSearch(apply, course);
       if (!found && apply.isConnected && visible(apply) && !resultsForCourse(course) && !noSearchResults()) {
         pressKey(apply, 'Enter');
-        found = await waitUntil(() => addResultFor(course), { timeout: SEARCH_RETRY_WINDOW }).catch(() => null);
+        found = await waitUntil(() => addResultFor(course), { timeout: SEARCH_RETRY_WINDOW }).catch(ignoreWaitTimeout);
       }
       if (found) return found;
       if (!sectionInput) break;
@@ -1435,7 +1475,7 @@
   async function signInOnRunner(state) {
     // This is the new tab reserved for this request. End the request before
     // opening sign-in so logging in cannot resume a bookmark replacement.
-    await failApplySchedule(new Error('Sign in to AMIS, then return to the planner.'),
+    await failApplySchedule(new Error('Sign in to AMIS and check Active Enlistment before applying again.'),
       { ...state, code: 'LOGIN_OPENED', loggedOut: true });
     if (onLoginPage()) showLoginNotice();
     else location.replace(AMIS_ORIGIN + '/');
@@ -1461,19 +1501,19 @@
     showApplyNotice(REMOVAL_PAUSED_MESSAGE);
   }
 
-  async function runApplySchedule(state) {
+  async function runApplySchedule(state, credentials) {
     if (safety) await safety.ready;
     if (applyRunning) return;
     if (safety?.locked) return failApplySchedule(Object.assign(new Error(safety.message), { code: "HELD_COURSES" }), state);
+    applySession = credentials;
     applyRunning = true;
     startApplyHeartbeat(state.requestId);
     let progress = state;
     showApplyOverlay(true, WAIT_MESSAGE);
     try {
-      if (!classCredentials()) {
-        return await signInOnRunner(state);
-      }
+      requireApplySession();
       const term = await activeTermId(true);
+      requireApplySession();
       if (!term || term !== state.term) {
         throw new Error('The plan does not match the current AMIS enrollment term. Check the term before applying.');
       }
@@ -1530,8 +1570,10 @@
       await addPlannedCourses(latest);
       await completeApplySchedule(latest);
     } catch (error) {
-      if (/log in to AMIS/i.test(error?.message)) await signInOnRunner(progress);
+      if (error?.code === 'LOGIN_REQUIRED') await signInOnRunner(progress);
       else await failApplySchedule(error, progress);
+    } finally {
+      applySession = null;
     }
   }
 
@@ -1544,8 +1586,12 @@
       const context = await chrome.runtime.sendMessage({ type: 'AMIS_LOGIN_CONTEXT' }).catch(() => null);
       if (context?.requested) showLoginNotice();
     }
+    const credentials = classCredentials();
+    let runner;
     if (state?.active && state.runnerTabId != null) {
-      const runner = await chrome.runtime.sendMessage({ type: 'AMIS_RUNNER_ID' }).catch(() => null);
+      runner = await chrome.runtime.sendMessage({
+        type: 'AMIS_RUNNER_ID', requestId: state.requestId, ...credentials,
+      }).catch(() => null);
       if (runner?.tabId !== state.runnerTabId) return;
     }
     const stamp = Math.max(
@@ -1577,8 +1623,10 @@
       if (onLoginPage() || !classCredentials()) await signInOnRunner(state);
       else await failApplySchedule(new Error('Open AMIS enrollment and log in before retrying.'), state);
     } else if (state?.active && location.origin === AMIS_ORIGIN) {
+      if (!credentials) return signInOnRunner(state);
+      if (!runner?.sameSession) return failApplySchedule(sessionError(false), state);
       showApplyOverlay(true, WAIT_MESSAGE);
-      void runApplySchedule(state);
+      void runApplySchedule(state, credentials);
     }
   }
 
@@ -1586,15 +1634,21 @@
     if (message?.type === 'AMIS_SHOW_LOGIN_NOTICE') showLoginNotice();
     if (message?.type === 'AMIS_HIDE_LOGIN_NOTICE') hideLoginNotice();
     if (message?.type === 'AMIS_LOGIN_STATUS') {
-      if (!classCredentials()) {
+      const credentials = classCredentials();
+      if (!credentials) {
         reply({ loggedIn: false });
         return false;
       }
-      get('/scheduled-features/student_enlistment?role=student')
-        .then(() => {
+      get('/scheduled-features/student_enlistment?role=student', 3500)
+        .then(payload => {
+          if (!payload || typeof payload !== 'object' || !('activeTerm' in payload || 'nextSchedule' in payload)) {
+            reply({});
+            return;
+          }
           hideLoginNotice();
-          reply({ loggedIn: true });
-        }, error => reply(/log in/i.test(error.message) ? { loggedIn: false } : {}));
+          // Only a confirmed Apply needs a private binding in the extension worker.
+          reply(message.forApply ? { loggedIn: true, ...credentials } : { loggedIn: true });
+        }, error => reply(error.code === 'LOGIN_REQUIRED' ? { loggedIn: false } : {}));
       return true;
     }
     if (message?.type === 'AMIS_CLASS_CREDENTIALS') {
@@ -1614,35 +1668,33 @@
     return false;
   });
 
-  // Chrome can leave the old content script alive in an AMIS tab after
-  // an extension update. Retire its watcher before accessing stale APIs.
-  const sessionWatcher = setInterval(() => {
+  function clearClassSession(sessionChanged = false) {
+    live = null;
+    chrome.storage.local.remove(['amisInstructors', 'amisClassMeta', 'amisClassRefresh']);
+    try { chrome.runtime.sendMessage?.({ type: 'AMIS_CLASS_CREDENTIALS', token: '', sessionChanged })?.catch?.(() => {}); } catch { /* optional */ }
+  }
+
+  function observeSession() {
+    // An extension update can leave the old content script in an open tab.
     if (!chrome.runtime?.id) {
       clearInterval(sessionWatcher);
+      globalThis.removeEventListener?.('storage', observeSession);
       return;
     }
-    const token = localStorage.getItem('auth._token.local');
-    if (token !== previousToken) {
-      const switchedAccount = Boolean(token && token !== 'false'
-        && previousToken && previousToken !== 'false');
-      previousToken = token;
-      live = null;
-      if (token && token !== 'false') {
-        if (switchedAccount) {
-          // Never reuse the previous account's class cache or instructor names.
-          chrome.storage.local.remove(['amisInstructors', 'amisClassMeta', 'amisClassRefresh']);
-          try { chrome.runtime.sendMessage?.({ type: 'AMIS_CLASS_CREDENTIALS', token: '' })?.catch?.(() => {}); } catch { /* optional */ }
-        }
-        // A login is a new AMIS session: refresh only if this term has no cache.
-        void autoRefreshClassesOnLoad();
-      } else {
-        chrome.storage.local.remove(['amisInstructors', 'amisClassMeta', 'amisClassRefresh']);
-        try { chrome.runtime.sendMessage?.({ type: 'AMIS_CLASS_CREDENTIALS', token: '' })?.catch?.(() => {}); } catch { /* optional */ }
-      }
+    const next = classCredentials();
+    if (!sameSession(next, previousSession)) {
+      const previous = previousSession;
+      previousSession = next;
+      if (previous) clearClassSession(true);
+      if (next) void autoRefreshClassesOnLoad();
     }
     if (loginNotice && !onLoginPage()) hideLoginNotice();
-    launcher.hidden = Boolean(loginNotice) || !token || token === 'false';
-  }, 2000);
+    launcher.hidden = Boolean(loginNotice) || !next;
+  }
+  const sessionWatcher = setInterval(observeSession, 2000);
+  globalThis.addEventListener?.('storage', observeSession);
+  // A full-page logout may replace this document before the watcher sees it.
+  if (!previousSession) clearClassSession();
 
   const validTerm = term => Number.isSafeInteger(Number(term)) && Number(term) >= 1000 && Number(term) <= 9999;
   const validProgram = program => typeof program === 'string' && /^[A-Z0-9-]{2,20}$/i.test(program.trim());
@@ -1755,7 +1807,7 @@
   root.append(style);
   const launcher = element('button', 'Open planner');
   launcher.className = 'launch';
-  launcher.hidden = !previousToken || previousToken === 'false';
+  launcher.hidden = !previousSession;
   root.append(launcher);
   document.documentElement.append(host);
 

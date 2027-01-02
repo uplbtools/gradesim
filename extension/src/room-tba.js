@@ -9,6 +9,7 @@
   let heartbeat = null;
   const bridge = globalThis.GradeSimPlannerBridge;
   const hasNativeApply = () => Boolean(document.querySelector?.('[data-gradesim-apply-native="true"]'));
+  const refreshSlotOnPage = () => document.querySelector?.('[data-amis-refresh]');
 
   let checkingOnFocus = false;
   let authCheckSequence = 0;
@@ -55,9 +56,12 @@
         });
       }
     });
-    window.addEventListener('focus', () => {
+    const recheckVisible = () => {
+      if (document.hidden) return;
       if (hasNativeApply()) void checkAuth();
-    });
+    };
+    window.addEventListener('focus', recheckVisible);
+    document.addEventListener('visibilitychange', recheckVisible);
     document.documentElement.dataset.gradesimApplyVersion = '1';
   }
   const roots = new WeakMap();
@@ -178,7 +182,7 @@
 
   function syncLockState() {
     applyState = normalizeApplyState(applyState);
-    const native = hasNativeApply();
+    const native = hasNativeApply() || Boolean(refreshSlotOnPage());
     const locked = !native && isApplyActive(applyState);
     if (locked) {
       for (const ctrl of document.querySelectorAll?.('button, input, select, textarea, a') || []) {
@@ -245,7 +249,10 @@
       const text = names?.length ? names.join(', ') : usable() ? 'No professor is available for this section.' : 'Refresh from AMIS to see the professor.';
       if (view.textContent !== text) view.textContent = text;
     }
-    for (const slot of document.querySelectorAll('[data-amis-connect]')) {
+    // The current planner has a refresh-only slot. Keep the older toolbar
+    // available on legacy pages without attaching it to the new slot.
+    const refreshSlot = refreshSlotOnPage();
+    for (const slot of refreshSlot ? [refreshSlot] : document.querySelectorAll('[data-amis-connect]')) {
       if (roots.has(slot)) continue;
       const root = slot.attachShadow({ mode: 'closed' }); roots.set(slot, root);
 
@@ -327,7 +334,8 @@
       lockMessage.textContent = WAIT_MESSAGE;
       lockOverlay.append(lockMessage);
 
-      root.append(style, leftGroup, rightGroup, confirmModal, lockOverlay);
+      if (refreshSlot) root.append(style, leftGroup);
+      else root.append(style, leftGroup, rightGroup, confirmModal, lockOverlay);
 
       const view = {
         slot,
@@ -415,7 +423,7 @@
 
       syncLockState();
     }
-    const slot = document.querySelector?.('[data-amis-connect]');
+    const slot = refreshSlot || document.querySelector?.('[data-amis-connect]');
     if (usable() && Array.isArray(cache.classes) && slot && posted !== cache.fetchedAt) {
       posted = cache.fetchedAt;
       window.postMessage({ type: 'ROOM_TBA_LIVE_CLASSES', term: Number(cache.term), classes: data.roomTbaClasses(cache.classes) }, location.origin);
