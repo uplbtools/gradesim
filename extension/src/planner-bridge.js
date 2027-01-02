@@ -88,13 +88,6 @@
     if (!run || area !== 'local') return;
     const state = changes.amisApplySchedule?.newValue;
     if (state?.requestId === run.id) return reportState(run, state);
-    // Clearing extension data, a replaced runner or a lost worker must
-    // release the initiating planner. Never replay a mutating request.
-    if (changes.amisApplySchedule?.oldValue?.requestId === run.id) {
-      finish(run, { ok: false, code: 'APPLY_INTERRUPTED',
-        error: 'GradeSim stopped receiving this request. Check Active Enlistment before retrying.' });
-      return;
-    }
     if (changes.amisApplyHeartbeat?.newValue?.requestId !== run.id) return;
     run.acknowledged = true;
     run.send('ROOM_TBA_APPLY_AMIS_STATUS', { active: true, status: run.status });

@@ -294,36 +294,6 @@ async function run(protectedCase) {
       console.log('Protected enrollment passed:', protectedCase);
       return;
     }
-    // Resume a real runner just before the deadline. A healthy tab heartbeat
-    // alone cannot keep a hung enrollment page alive or allow a late click.
-    const stalled = await ctx.newPage();
-    await stalled.goto(amis + '/student/home?test=deadline');
-    customEnrollment = '<h2>Active Enlistment</h2><section id="active-enlistment">Loading</section>';
-    await worker.evaluate(async () => {
-      const tabs = await chrome.tabs.query({});
-      const tab = tabs.find(tab => tab.url?.endsWith('/student/home?test=deadline'));
-      const now = Date.now();
-      await chrome.storage.local.set({ amisApplySchedule: {
-        requestId: 'deadline', runnerTabId: tab.id, active: true, status: 'adding',
-        startedAt: now - 297000, updatedAt: now, term: 1253,
-        courses: [{ courseCode: 'TEST 1', sections: ['A'] }],
-      } });
-    });
-    await stalled.goto(amis + '/student/enrollment');
-    const outcome = await worker.evaluate(async () => {
-      for (let i = 0; i < 100; i++) {
-        const { amisApplySchedule: state } = await chrome.storage.local.get('amisApplySchedule');
-        if (!state?.active) return state;
-        await new Promise(resolve => setTimeout(resolve, 100));
-      }
-      return null;
-    });
-    assert.equal(outcome?.code, 'APPLY_TIMEOUT');
-    assert.equal(outcome.active, false);
-    assert.equal(await stalled.evaluate(() => !!window.removed || !!window.adds), false);
-    await stalled.close();
-    customEnrollment = '';
-    console.log('Stalled runner stopped by its original deadline');
     const numeric = await checkSchedule('numeric-section', [
       { courseCode: 'MATH 10', lectureSection: '3', sections: ['3'] },
     ], `
