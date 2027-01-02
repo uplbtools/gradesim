@@ -87,6 +87,14 @@
       const enlisted = {};
       for (const term of terms) {
         const data = await get(`/students/enlistments?enlistment_user_id=${me.user.id}&by_term_type=true&term_id=${term}&enlistedClasses=true`);
+        // Only explicit statuses count. Bookmarks are also returned by this endpoint.
+        if (data?.enlistments?.some(entry =>
+          !entry.is_deleted && (entry.term_id == null || String(entry.term_id) === String(term)) &&
+          entry.student_enlistment_classes?.some(row =>
+            !row?.is_deleted && !row?.class_details?.lecture_details?.is_deleted &&
+            /^(ENLISTED|ENROLLED|FINALIZED)$/i.test(row?.status?.trim?.())))) {
+          await chrome.storage.local.set({ amisEnrollmentLocked: true });
+        }
         const refs = classRefs(data?.enlistments?.[0]?.student_enlistment_classes || []);
         if (refs.length) enlisted[term] = refs;
       }

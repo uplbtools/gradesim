@@ -2098,7 +2098,7 @@ function wireClearData() {
   btn.addEventListener('click', async () => {
     if (!armed) {
       armed = true;
-      btn.textContent = 'Press again to delete all GradeSim data';
+      btn.textContent = 'Press again to delete grades and settings';
       setTimeout(() => { armed = false; btn.textContent = label; }, 5000);
       return;
     }

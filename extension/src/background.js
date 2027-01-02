@@ -8,6 +8,37 @@
 const AMIS_ENROLLMENT_URL = 'https://amis.uplb.edu.ph/student/enrollment';
 const APPLY_STATE_KEY = 'amisApplySchedule';
 const APPLY_NOTICE_KEY = 'amisApplyNotice';
+const ENROLLMENT_LOCK = 'amisEnrollmentLocked';
+const enrollmentRefusal = {
+  ok: false, code: 'HELD_COURSES',
+  error: 'AMIS has enlisted courses. Apply to AMIS is permanently disabled in this browser profile.',
+};
+async function enrollmentBlocked() {
+  // Fail closed if the background worker cannot read the safety flag.
+  try {
+    return (await chrome.storage.local.get(ENROLLMENT_LOCK))[ENROLLMENT_LOCK] === true;
+  } catch { return true; }
+}
+
+async function stopProtectedApply() {
+  const state = (await chrome.storage.local.get(APPLY_STATE_KEY))[APPLY_STATE_KEY];
+  if (!state?.active) return;
+  const message = enrollmentRefusal.error;
+  await chrome.storage.local.set({
+    [APPLY_STATE_KEY]: { ...state, active: false, status: 'failed', code: enrollmentRefusal.code, message, updatedAt: Date.now() },
+    [APPLY_NOTICE_KEY]: { message, code: enrollmentRefusal.code, error: true, at: Date.now() },
+  });
+  await chrome.storage.local.remove('amisApplyHeartbeat');
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (changes[ENROLLMENT_LOCK]?.newValue === true) void stopProtectedApply();
+  else if (changes[APPLY_STATE_KEY]?.newValue?.active) {
+    void enrollmentBlocked().then(locked => { if (locked) return stopProtectedApply(); });
+  }
+});
+
 const APPLY_ALLOWED_ORIGINS = new Set(['https://amis.uplb.edu.ph', 'https://room-tba.uplb.tools']);
 const normalizeCourseText = value => String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();
 
@@ -511,6 +542,7 @@ chrome.tabs.onRemoved?.addListener(tabId => {
 
 let startingApply = false;
 async function openEnrollmentForApply(message) {
+  if (await enrollmentBlocked()) return enrollmentRefusal;
   const state = sanitizeApplyPayload(message.payload);
   if (!state || !validAmisTerm(state.term)) {
     return { ok: false, error: 'Select an AMIS term and valid course sections first.' };
@@ -532,6 +564,7 @@ async function openEnrollmentForApply(message) {
 
     // Reserve a separate tab before navigating so only that tab can resume.
     // Navigating the AMIS host would destroy the embedded planner and its listener.
+    if (await enrollmentBlocked()) return enrollmentRefusal;
     const tab = auth.runnerId != null ? { id: auth.runnerId }
       : await chrome.tabs.create({ url: 'about:blank', active: false });
     if (tab?.id == null) return { ok: false, error: 'Could not open AMIS enrollment.' };
@@ -618,7 +651,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || message.type !== 'CLEAR_DATA') return false;
   setAmisSession(null);
   amisLastSuccess = null;
-  chrome.storage.local.clear().then(() => sendResponse({ ok: true }));
+  // Clear personal data without ever temporarily removing enrollment protection.
+  chrome.storage.local.get(null).then(values => chrome.storage.local.remove(
+    Object.keys(values).filter(key => key !== ENROLLMENT_LOCK),
+  )).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
   return true;
 });
 

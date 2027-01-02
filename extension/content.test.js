@@ -82,6 +82,20 @@ async function page({ token, status = 200, body = AMIS_RESPONSE, stored = {}, am
   assert.deepStrictEqual(JSON.parse(JSON.stringify(p.store.enlisted)), { 1261: [['CMSC 124', 'S-1L', 'LAB'], ['CMSC 124', 'S', 'LEC']] });
   assert.strictEqual(p.store.lastError, null);
 
+  assert.strictEqual(p.store.amisEnrollmentLocked, true);
+  const inactive = await page({ token: 'abc', amis: {
+    '/auth/user': { user: { id: 7 } },
+    '/scheduled-features': { activeTerm: { term_id: 1261 } },
+    'term_id=1261': { enlistments: [
+      { term_id: 1261, student_enlistment_classes: [
+        { status: 'Bookmarked', class: lec },
+        { status: 'Enlisted', is_deleted: true, class: lec },
+      ] },
+      { term_id: 1252, student_enlistment_classes: [{ status: 'Enlisted', class: lec }] },
+    ] },
+  } });
+  assert.strictEqual(inactive.store.amisEnrollmentLocked, undefined);
+
   // A grade that changed (INC to 1.25) counts as new, and counts add up until the popup opens.
   const row = grade => ({ student_grades: { 1241: { values: [{ id: 77, grade }] } } });
   p = await page({ token: 'abc', stored: { gradesData: row('INC') } });

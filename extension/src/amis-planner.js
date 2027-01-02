@@ -371,6 +371,7 @@
   }
 
   async function setApplyState(nextState) {
+    if (nextState?.active) requireSafeEnrollment();
     applyState = nextState;
     await chrome.storage.local.set({ [APPLY_STORAGE_KEY]: nextState });
     showApplyOverlay(Boolean(nextState?.active), progressMessage(nextState));
@@ -424,6 +425,7 @@
         else resolve(value);
       };
       const poll = () => {
+        if (safety?.locked) { finish(Object.assign(new Error(safety.message), { code: "HELD_COURSES" })); return; }
         let result;
         try { result = check(); } catch { result = null; }
         if (result) finish(null, result);
@@ -439,12 +441,14 @@
   }
 
   function dispatchMouseFallback(control) {
+    requireSafeEnrollment();
     const view = control.ownerDocument?.defaultView || globalThis;
     const base = { bubbles: true, cancelable: true, view, button: 0 };
     try { control.focus?.(); } catch { /* Continue with the event fallback. */ }
     const pointer = (type, buttons) => {
       if (typeof globalThis.PointerEvent !== 'function') return;
       try {
+        requireSafeEnrollment();
         control.dispatchEvent(new PointerEvent(type, {
           ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons,
         }));
@@ -455,6 +459,7 @@
         const event = typeof globalThis.MouseEvent === 'function'
           ? new MouseEvent(type, { ...base, buttons })
           : new Event(type, { bubbles: true, cancelable: true });
+        requireSafeEnrollment();
         control.dispatchEvent(event);
       } catch { /* The regular click and state verification remain the primary path. */ }
     };
@@ -478,6 +483,7 @@
     const clickStarted = Date.now();
     try {
       control.focus?.();
+      requireSafeEnrollment();
       control.click();
     } catch { /* Try the framework-friendly pointer/mouse fallback below. */ }
     const clickDuration = Date.now() - clickStarted;
@@ -697,20 +703,24 @@
       });
       if (!accepted || pressed.has(accepted)) continue;
       pressed.add(accepted);
+      requireSafeEnrollment();
       accepted.click();
     }
   }
 
   function pressKey(control, key = 'Enter') {
+    requireSafeEnrollment();
     try { control.focus?.(); } catch { /* Continue with synthetic key events. */ }
     const keyCode = key === ' ' ? 32 : 13;
     for (const type of ['keydown', 'keypress', 'keyup']) {
       try {
+        requireSafeEnrollment();
         control.dispatchEvent(new KeyboardEvent(type, {
           key, code: key === ' ' ? 'Space' : 'Enter', bubbles: true, cancelable: true,
           keyCode, which: keyCode,
         }));
       } catch {
+        requireSafeEnrollment();
         control.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
       }
     }
@@ -741,7 +751,59 @@
   const HELD_MESSAGE = 'AMIS has enlisted courses. Apply stopped. Check Active Enlistment before making further changes.';
 
   // Enlisted rows only offer Cancel, so any Cancel in the panel means a held course.
+  // Watch even when Apply isn't running. Read status cells only inside
+  // Active Enlistment, never the "Enlisted Academic Units" footer or dialogs.
+  let enrollmentObserver;
+  const safety = globalThis.chrome?.runtime?.id && data?.enrollmentLock?.(message => {
+    enrollmentObserver?.disconnect();
+    if (applyRunning) {
+      stopApplyHeartbeat();
+      showApplyOverlay(false);
+      showApplyNotice(message, true);
+    }
+  });
+  function inspectEnrollment() {
+    if (!safety || safety.locked) return;
+    if (!document.querySelector?.('#active-enlistment, #active-enlistments') &&
+        !/^\/student\/enrollment\/?$/.test(globalThis.location?.pathname || '')) return;
+    const panel = enlistmentContainer();
+    if (!panel) return;
+    for (const el of panel.querySelectorAll?.('span,td,div,p,strong,small,label,[role="cell"]') || []) {
+      if (el.closest?.('dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"],[hidden],[aria-hidden="true"],select')) continue;
+      if (!/^(ENLISTED|ENROLLED|FINALIZED)$/i.test(el.textContent?.trim())) continue;
+      if (visible(el) && getComputedStyle(el).visibility !== 'hidden') {
+        safety.protect();
+        return;
+      }
+    }
+    // Some AMIS layouts render status as a bare text node next to Cancel.
+    for (const button of controlsIn(panel)) {
+      if (!controlHasLabel(button, 'CANCEL') || !visible(button) ||
+          button.closest?.('dialog,[role="dialog"],[aria-modal="true"],[aria-hidden="true"]')) continue;
+      const row = button.closest?.('tr,[role="row"],.grid') || button.parentElement;
+      if (row && /\b(?:ENLISTED|ENROLLED|FINALIZED)\b/i.test((row.innerText || '')
+        .replace(/\bNOT\s+(?:ENLISTED|ENROLLED|FINALIZED)\b/ig, '')
+        .replace(/\bENLISTED\s+(?:ACADEMIC\s+)?UNITS\b/ig, ''))) {
+        safety.protect();
+        return;
+      }
+    }
+  }
+  function requireSafeEnrollment() {
+    inspectEnrollment();
+    if (safety?.locked) throw Object.assign(new Error(safety.message), { code: 'HELD_COURSES' });
+  }
+  if (safety && typeof MutationObserver === 'function') {
+    enrollmentObserver = new MutationObserver(inspectEnrollment);
+    enrollmentObserver.observe(document.documentElement, {
+      childList: true, subtree: true, characterData: true, attributes: true,
+      attributeFilter: ['class', 'hidden', 'style', 'aria-hidden'],
+    });
+    queueMicrotask(inspectEnrollment);
+  }
+
   function assertNoHeldCourses() {
+    requireSafeEnrollment();
     const scope = enlistmentContainer();
     if (!scope) return;
     if (controlsIn(scope).some(control => controlHasLabel(control, 'CANCEL'))
@@ -766,6 +828,7 @@
       if (actionConfirmationDialogs('remove').length) break;
       if (enrollmentRowText(row) !== key) break;
       pressed.add(key);
+      requireSafeEnrollment();
       control.click();
       clicked++;
     }
@@ -1098,6 +1161,7 @@
     }
     if (isDisabledControl(control) || control.isConnected === false) return false;
     try { control.focus?.({ preventScroll: true }); } catch { /* Detached control. */ }
+    requireSafeEnrollment();
     try { control.click(); } catch { return false; }
     try { console.info(`[GradeSim] Add for ${course.courseCode} ${course.sections.join(' / ')} fired.`); } catch { /* Logging is optional. */ }
     return true;
@@ -1169,6 +1233,7 @@
   }
 
   async function runFilterSearch(apply, course) {
+    requireSafeEnrollment();
     apply.click();
     const visited = new Set();
     const emptyAfter = Date.now() + 500;
@@ -1191,6 +1256,7 @@
           timeout: 250, interval: 50,
         }).catch(() => null);
       }
+      requireSafeEnrollment();
       next.click();
     }
     return null;
@@ -1269,6 +1335,7 @@
     const missing = new Set();
     const initial = bookmarkSnapshot();
     const queue = courses.filter(course => !enlistmentHasBookmarkedCourse(course, initial)).reverse();
+    requireSafeEnrollment();
     if (queue.length) expandResultsPage();
     const confirmations = new WeakSet();
     for (const [index, course] of queue.entries()) {
@@ -1326,6 +1393,7 @@
   }
 
   async function completeApplySchedule(state) {
+    requireSafeEnrollment();
     assertEnrollmentTerm(state.term);
     if (state.pendingCourses?.length) throw new Error('AMIS still has courses waiting to be added.');
     const courses = normalizePlannedCourses(state.courses);
@@ -1354,7 +1422,7 @@
     applyRunning = false;
     stopApplyHeartbeat();
     const message = error instanceof Error ? error.message : 'Schedule application failed. Check AMIS and try again.';
-    const recoverable = { ...state, active: false, status: 'failed', message, updatedAt: Date.now() };
+    const recoverable = { ...state, code: error?.code || state.code, active: false, status: 'failed', message, updatedAt: Date.now() };
     applyState = recoverable;
     await chrome.storage.local.set({
       [APPLY_STORAGE_KEY]: recoverable,
@@ -1394,7 +1462,9 @@
   }
 
   async function runApplySchedule(state) {
+    if (safety) await safety.ready;
     if (applyRunning) return;
+    if (safety?.locked) return failApplySchedule(Object.assign(new Error(safety.message), { code: "HELD_COURSES" }), state);
     applyRunning = true;
     startApplyHeartbeat(state.requestId);
     let progress = state;

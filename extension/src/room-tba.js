@@ -161,6 +161,21 @@
     return groupPlannedSections(rawSections);
   }
 
+  const safety = globalThis.chrome?.runtime?.id && globalThis.GradeSimAmis?.enrollmentLock?.(message => {
+    // Older planner pages may render the native button after this script.
+    const protect = () => {
+      const button = document.querySelector?.('[data-gradesim-apply-native="true"]');
+      if (!button) return;
+      button.disabled = true;
+      button.inert = true;
+      button.title = message;
+      button.setAttribute('aria-disabled', 'true');
+    };
+    protect();
+    new MutationObserver(protect).observe(document.documentElement, { childList: true, subtree: true });
+    syncLockState();
+  });
+
   function syncLockState() {
     applyState = normalizeApplyState(applyState);
     const native = hasNativeApply();
@@ -191,13 +206,20 @@
     for (const view of connectViews) {
       view.button.disabled = locked || view.refreshing;
       view.applyButton.hidden = native;
-      view.applyButton.disabled = native || locked;
+      view.applyButton.disabled = Boolean(safety?.locked) || native || locked;
       view.cancelButton.disabled = locked;
-      view.confirmButton.disabled = locked;
+      view.confirmButton.disabled = locked || Boolean(safety?.locked);
+      if (safety?.locked) {
+        view.applyButton.title = safety.message;
+        if (view.confirmModal) {
+          view.confirmModal.hidden = true;
+          view.confirmModal.setAttribute('data-open', 'false');
+        }
+      }
       view.lockOverlay.hidden = !locked;
       view.lockOverlay.setAttribute('aria-hidden', locked ? 'false' : 'true');
       const noticeText = !native && !locked
-        ? (typeof applyNotice === 'string' ? applyNotice : applyNotice?.message || '')
+        ? (safety?.locked ? safety.message : typeof applyNotice === 'string' ? applyNotice : applyNotice?.message || '')
         : '';
       if (view.applyNotice.textContent !== noticeText) view.applyNotice.textContent = noticeText;
       view.applyNotice.hidden = !noticeText;
@@ -337,6 +359,7 @@
       });
 
       applyButton.addEventListener('click', () => {
+        if (safety?.locked) return;
         if (isApplyActive(applyState)) return;
         confirmModal.hidden = false;
         confirmModal.setAttribute('data-open', 'true');
@@ -360,6 +383,7 @@
       });
 
       confirmButton.addEventListener('click', async () => {
+        if (safety?.locked) return;
         if (isApplyActive(applyState)) return;
         confirmModal.hidden = true;
         confirmModal.setAttribute('data-open', 'false');

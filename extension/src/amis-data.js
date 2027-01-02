@@ -46,5 +46,36 @@
     course_code: row.course?.course_code || row.course_code,
   }));
 
-  globalThis.GradeSimAmis = { key, instructors, offering, roomTbaClasses, maxAge: 60 * 60 * 1000 };
+  // One-way per extension profile. Never store a student ID or class details.
+  // A later empty render, login change, or planner retry cannot clear it.
+  function enrollmentLock(onLock) {
+    const key = 'amisEnrollmentLocked';
+    const message = 'AMIS has enlisted courses. Apply to AMIS is permanently disabled in this browser profile.';
+    let locked = false;
+    function stop() {
+      if (locked) return;
+      locked = true;
+      document.documentElement?.setAttribute?.('data-gradesim-enrollment-locked', 'true');
+      onLock(message);
+    }
+    chrome.storage.onChanged?.addListener((changes, area) => {
+      if (area === 'local' && changes[key]?.newValue === true) stop();
+    });
+    const ready = chrome.storage.local.get(key).then(values => {
+      if (values?.[key] === true) stop();
+    }).catch(stop);
+    function protect() {
+      if (locked) return;
+      const save = () => chrome.storage.local.set({ [key]: true });
+      void save().catch(() => {
+        // Retry on the next page activation if storage was temporarily unavailable.
+        globalThis.addEventListener?.('pageshow', () => void save().catch(() => {}), { once: true });
+      });
+      stop();
+    }
+    return { ready, protect, message, get locked() { return locked; } };
+  }
+
+  globalThis.GradeSimAmis = {
+    enrollmentLock, key, instructors, offering, roomTbaClasses, maxAge: 60 * 60 * 1000 };
 })();

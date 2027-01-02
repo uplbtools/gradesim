@@ -49,6 +49,10 @@ Programs live in `src/curriculum.js` and the AMIS course catalog in `src/catalog
 
 ## Planners in AMIS
 
+**Enlistment protection.** Once GradeSim sees an Enlisted, Enrolled or Finalized class in Active Enlistment or the active or upcoming term's AMIS response, it stops scheduling Apply actions and disables Apply to AMIS for the entire extension profile. A single protected class is enough, even in a list with bookmarks. Actions already sent to AMIS may still finish. Local planning and grade refresh remain available.
+
+GradeSim saves only a boolean for this lock (`amisEnrollmentLocked` in extension storage). It survives restarts, account switches and Clear my data. It does not follow an account to other browsers or installations.
+
 While you're logged into AMIS, press **Open planner** to open a two-tab dialog inside AMIS with GradeSim's **Course planner** (`https://gradesim.uplb.tools/amis-planner/`) and Room TBA's **Class schedule** (`https://room-tba.uplb.tools/amis-planner`). The extension remembers your last opened tab in `amisPlannerTab` (defaulting to the Course planner) and keeps both planners linked so courses move between them without leaving the dialog. Planning doesn't enlist or drop classes.
 
 Grades never cross `postMessage` through AMIS: the embedded GradeSim planner reads `gradesData` directly from extension storage via `externally_connectable` (Chromium) or `bridge.js` (`all_frames: true` on Firefox) and syncs planner edits (`GRADESIM_SAVE_PLAN`) back to local storage. The Room TBA bridge carries the term, course and section details, program, encoded plan, class offerings, login status and Apply progress. It never sends the AMIS token or instructor names to the planner page.

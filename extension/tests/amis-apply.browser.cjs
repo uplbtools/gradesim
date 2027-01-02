@@ -180,7 +180,7 @@ async function expectLoginReminder(page, visible) {
   }
 }
 
-async function run() {
+async function run(protectedCase) {
   const ctx = await chromium.launchPersistentContext('', {
     executablePath: process.env.CHROMIUM_PATH,
     channel: process.env.CHROMIUM_PATH ? undefined : 'chromium',
@@ -251,6 +251,49 @@ async function run() {
       customEnrollment = '';
       return { reply, clicks };
     };
+    // A positive detection locks this profile for good. Each protected
+    // scenario needs its own context, separate from bookmark tests.
+    if (protectedCase) {
+      if (protectedCase === 'no-action') {
+        const mixed = await checkSchedule('held-without-action', [plan[0]], `
+          <div id="active-enlistment">
+            <div><button>PHLO 150 - D</button>Bookmarked<button>Remove</button></div>
+            <div><button>HK 12 - X</button><span>Enrolled</span></div>
+          </div>`);
+        assert.match(mixed.reply.error, /enlisted courses/);
+      } else if (protectedCase === 'mid-removal') {
+        const interrupted = await checkSchedule('new-enlistment', [plan[0]], `
+          <div id="active-enlistment">
+            <div><button>OLD 1 - A</button>Bookmarked<button class="remove">Remove</button></div>
+            <div><button>OLD 2 - B</button>Bookmarked<button class="remove">Remove</button></div>
+            <template><div class="grid"><button>TEST 3 - C</button><span>Enlisted</span><button id="cancel">Cancel</button></div></template>
+          </div>
+          <script>
+            window.clicks = [];
+            const enlisted = document.querySelector('template').content;
+            enlisted.querySelector('#cancel').onclick = () => clicks.push('cancel');
+            for (const button of document.querySelectorAll('.remove')) {
+              button.onclick = () => {
+                clicks.push('remove');
+                button.parentElement.remove();
+                document.querySelector('#active-enlistment').append(enlisted);
+              };
+            }
+          </script>`);
+        assert.deepEqual(interrupted.clicks, ['remove']);
+        assert.match(interrupted.reply.error, /enlisted courses/);
+      } else {
+        paged = false;
+        held = true;
+        await send(page, 'held-course');
+        assert.match((await result(page, 'held-course')).error, /enlisted courses/);
+        assert.equal(await ctx.pages().at(-1).evaluate(() => Boolean(window.removed || window.adds)), false);
+        held = false;
+      }
+      await page.waitForSelector('html[data-gradesim-enrollment-locked] button:disabled');
+      console.log('Protected enrollment passed:', protectedCase);
+      return;
+    }
     const numeric = await checkSchedule('numeric-section', [
       { courseCode: 'MATH 10', lectureSection: '3', sections: ['3'] },
     ], `
@@ -271,12 +314,6 @@ async function run() {
       </script>`);
     assert.equal(numeric.reply.ok, true, numeric.reply.error);
     assert.deepEqual(numeric.clicks, ['remove','add'], 'unit counts cannot stand in for a numeric section');
-    const mixed = await checkSchedule('held-without-action', [plan[0]], `
-      <div id="active-enlistment">
-        <div><button>PHLO 150 - D</button>Bookmarked<button>Remove</button></div>
-        <div><button>HK 12 - X</button><span>Enrolled</span></div>
-      </div>`);
-    assert.match(mixed.reply.error, /enlisted courses/);
     const differentTerm = await checkSchedule('displayed-term', [plan[0]], `
       <div id="vs1__combobox">1252 - Second Semester</div>
       <div id="active-enlistment">
@@ -361,11 +398,6 @@ async function run() {
     await send(embedded, 'wrong-term', 1252);
     assert.match((await result(embedded, 'wrong-term')).error, /term/);
     assert.equal(await ctx.pages().at(-1).evaluate(() => window.adds), 0);
-    held = true;
-    await send(page, 'held-course');
-    assert.match((await result(page, 'held-course')).error, /enlisted courses/);
-    assert.equal(await ctx.pages().at(-1).evaluate(() => Boolean(window.removed || window.adds)), false);
-    held = false;
     // AMIS renders a disabled Enlist All before the first bookmark arrives.
     // The course/section labels are buttons, including the associated class.
     existing = `<button disabled>Enlist All</button><div>Class</div><div>Status/Action</div>
@@ -432,4 +464,4 @@ async function run() {
   }
 }
 
-run().catch(error => { console.error(error); process.exitCode = 1; });
+run('no-action').then(() => run('remove')).then(() => run('mid-removal')).then(() => run()).catch(error => { console.error(error); process.exitCode = 1; });
