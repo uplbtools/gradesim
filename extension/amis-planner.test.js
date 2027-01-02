@@ -65,7 +65,7 @@ async function page(pages, tokenChange = false) {
   let animation, mutation, changed, writes = 0;
   const slot = { dataset: { term: '1262', course: 'CMSC 12', section: 'A', type: 'LEC' }, replaceChildren() {} };
   const element = () => ({
-    append() {}, setAttribute() {}, attachShadow: element,
+    append() {}, setAttribute() {}, addEventListener() {}, attachShadow: element,
     get textContent() { return this.text || ''; },
     set textContent(value) { this.text = value; writes++; },
   });
@@ -83,13 +83,13 @@ async function page(pages, tokenChange = false) {
   const firstRenderWrites = writes;
   mutation(); animation();
   assert.strictEqual(writes, firstRenderWrites, 'unchanged instructor text must not trigger another DOM mutation');
-  changed({ amisInstructors: { newValue: { fetchedAt: Date.now(), names } } }); animation();
+  changed({ amisInstructors: { newValue: { fetchedAt: Date.now(), names } } }, 'local'); animation();
   assert.strictEqual(writes, firstRenderWrites + 1);
 
   const posts = [];
   let roomChanged, roomAnimation;
   const standalone = vm.createContext({
-    document: { createElement: element, documentElement: { dataset: {} }, querySelectorAll: () => [], querySelector: () => ({}) },
+    document: { createElement: element, documentElement: { dataset: {} }, querySelectorAll: selector => selector.includes('[data-amis-refresh]') ? [element()] : [] },
     window: { postMessage: (message, origin) => posts.push([message, origin]) }, location: { origin: 'https://room-tba.uplb.tools' },
     requestAnimationFrame: callback => { roomAnimation = callback; }, setInterval() {},
     MutationObserver: class { observe() {} },
@@ -99,7 +99,7 @@ async function page(pages, tokenChange = false) {
   vm.runInContext(source('room-tba'), standalone);
   await Promise.resolve();
   const cachedLab = JSON.parse(sent);
-  roomChanged({ amisInstructors: { newValue: { term: '1262', fetchedAt: Date.now(), names: {}, classes: [cachedLab] } } });
+  roomChanged({ amisInstructors: { newValue: { term: '1262', fetchedAt: Date.now(), names: {}, classes: [cachedLab] } } }, 'local');
   roomAnimation(); roomAnimation();
   assert.strictEqual(posts.length, 1, 'live classes go to the standalone planner once per fetch');
   assert.strictEqual(posts[0][0].type, 'ROOM_TBA_LIVE_CLASSES');
@@ -693,7 +693,7 @@ async function page(pages, tokenChange = false) {
     assert.deepStrictEqual(store.amisInstructors, cached, `HTTP ${status} failure must preserve cached amisInstructors`);
   }
 
-  // Regression: an apply with no recent progress unlocks room-tba.js, but a long run that is still moving stays locked.
+  // A live or stale run in storage must never add a second Apply UI to a planner.
   for (const live of [false, true]) {
     const staleStore = {
       amisApplySchedule: { active: true, status: 'applying', startedAt: Date.now() - 3 * 60 * 1000, ...(live ? { updatedAt: Date.now() } : {}), courses: [{ courseCode: 'CMSC 12', sections: ['A'] }] },
@@ -721,7 +721,7 @@ async function page(pages, tokenChange = false) {
         head: makeRoomNode('head'),
         documentElement: { dataset: {} },
         querySelector: () => null,
-        querySelectorAll: sel => sel === '[data-amis-connect]' ? [connectSlot] : sel.includes('button') ? [hostBtn] : [],
+        querySelectorAll: sel => sel.includes('[data-amis-refresh]') ? [connectSlot] : sel.includes('button') ? [hostBtn] : [],
       },
       requestAnimationFrame: cb => { ttlAnim = cb; },
       setTimeout, clearTimeout, setInterval() {},
@@ -741,14 +741,12 @@ async function page(pages, tokenChange = false) {
     vm.runInContext(source('room-tba'), ttlRoom);
     await new Promise(resolve => setTimeout(resolve, 10));
     if (ttlAnim) ttlAnim();
-    if (live) {
-      assert(staleStore.amisApplySchedule?.active, 'room-tba.js must keep an apply that is still making progress');
-      continue;
-    }
-    assert(!removedKeys.includes('amisApplySchedule'), 'room-tba.js leaves the apply state for AMIS to clear');
-    const lockOverlay = createdRoomNodes.find(n => n.className === 'lock-overlay');
-    assert(lockOverlay && lockOverlay.hidden === true, 'stale amisApplySchedule must not lock Room TBA overlay');
-    assert.strictEqual(hostBtn.disabled, false, 'host controls must stay unlocked when apply state is stale');
+    assert(staleStore.amisApplySchedule?.active, 'Room TBA leaves shared run state to AMIS');
+    assert(!removedKeys.includes('amisApplySchedule'));
+    assert(createdRoomNodes.some(n => n.className === 'refresh-btn'), 'refresh stays available');
+    assert(!createdRoomNodes.some(n => n.className === 'lock-overlay' || n.className === 'apply-btn'
+      || n.getAttribute('data-amis-confirm-modal')), 'the extension only provides refresh');
+    assert.strictEqual(hostBtn.disabled, false, 'shared runs must not disable host controls');
   }
 
   // Regression: an apply with no recent heartbeat does not resume in amis-planner.js on the enrollment page.

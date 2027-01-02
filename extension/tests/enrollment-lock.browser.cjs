@@ -12,7 +12,7 @@ const room = 'https://room-tba.uplb.tools';
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'gradesim-safety-'));
 const request = { type: 'ROOM_TBA_APPLY_AMIS', requestId: 'guard-test', runId: 'guard-test',
   payload: { term: 1252, courses: [{ courseCode: 'TEST 1', lectureSection: 'A', sections: ['A'] }] } };
-const planner = '<button data-gradesim-apply-native="true">Apply to AMIS</button>' +
+const planner = '<div data-amis-refresh data-term="1252"></div><button data-gradesim-apply-native="true">Apply to AMIS</button>' +
   '<script>window.responses=[];addEventListener("message",e=>{if(e.data?.type==="ROOM_TBA_APPLY_AMIS_RESULT")responses.push(e.data)})</script>';
 const bookmarked = '<h2>Active Enlistment</h2><section id="active-enlistment">' +
   '<div class="grid grid-cols-5 mb-3"><button>TEST 1 - A</button><span>Bookmarked</span><button class="bg-red-500">Remove</button></div>' +
@@ -55,6 +55,17 @@ async function openProfile() {
 async function run() {
   const {ctx,worker,page} = await openProfile();
   try {
+    // Include the closed extension shadow root when counting visible controls.
+    const client = await ctx.newCDPSession(page);
+    const toolbar = async () => {
+      const { nodes } = await client.send('Accessibility.getFullAXTree');
+      const buttons = nodes.filter(node => node.role.value === 'button').map(node => node.name.value);
+      assert.equal(buttons.filter(name => name === 'Apply to AMIS').length, 1);
+      assert.equal(buttons.filter(name => name === 'Refresh classes from AMIS').length, 1);
+      assert(!nodes.some(node => node.name?.value?.includes('Please wait for the program')));
+    };
+    await page.waitForSelector('html[data-gradesim-connected]');
+    await toolbar();
     const source = await ctx.newPage();
     await source.addInitScript(() => localStorage.setItem('auth._token.local','synthetic'));
     await source.goto(amis+'/student/enrollment');
@@ -65,6 +76,9 @@ async function run() {
     await worker.evaluate(async () => chrome.storage.local.set({amisApplySchedule:{
       active:true, status:'adding', requestId:'mid-flight', runId:'mid-flight', startedAt:Date.now(),updatedAt:Date.now(),
       term:1252,runnerTabId:99999999,courses:[{courseCode:'TEST 1',sections:['A']}]}}));
+    await page.bringToFront();
+    await toolbar();
+    assert.equal(await disabled(), false);
     await source.evaluate(() => {
       const row = document.createElement('div');
       row.className='grid grid-cols-5 mb-3';
@@ -83,6 +97,7 @@ async function run() {
     await page.reload();
     await page.waitForSelector('html[data-gradesim-enrollment-locked] button:disabled');
     await page.bringToFront();
+    await toolbar();
     await page.evaluate(req => window.postMessage(req,location.origin), request);
     await page.waitForFunction(() => window.responses.length);
     assert.equal(await page.evaluate(() => window.responses.at(-1).code),'HELD_COURSES');

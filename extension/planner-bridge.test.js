@@ -40,7 +40,44 @@ async function exercise({ id = 'test', send, state }) {
   return replies.at(-1);
 }
 
+async function signInDuringCheck() {
+  const probes = [];
+  let returned;
+  const document = {
+    documentElement: { dataset: {} },
+    querySelector: () => ({}),
+  };
+  const window = { addEventListener() {} };
+  window.parent = window;
+  const ctx = {
+    document, window, GradeSimPlannerBridge: {}, requestAnimationFrame() {}, setInterval() {},
+    MutationObserver: class { observe() {} },
+    chrome: {
+      runtime: {
+        onMessage: { addListener: fn => { returned = fn; } },
+        sendMessage(message) {
+          assert.equal(message.type, 'AMIS_AUTH_CHECK');
+          assert.equal(message.openLogin, false);
+          return new Promise(resolve => probes.push(resolve));
+        },
+      },
+      storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } },
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'src/room-tba.js'), 'utf8'), ctx);
+  for (let i = 0; i < 3; i++) returned({ type: 'AMIS_SIGN_IN_RETURN' });
+  assert.equal(probes.length, 1);
+  probes[0]({ status: 'not_logged_in' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(probes.length, 2, 'run one fresh probe after returning from login');
+  assert.notEqual(document.documentElement.dataset.gradesimAuthStatus, 'not_logged_in');
+  probes[1]({ status: 'authenticated' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(document.documentElement.dataset.gradesimAuthStatus, 'authenticated');
+}
+
 async function run() {
+  await signInDuringCheck();
   const stale = await exercise({ id: '' });
   assert.equal(stale.code, 'BRIDGE_UNREACHABLE');
   for (const message of ['Extension context invalidated.', 'Could not establish connection. Receiving end does not exist.']) {
@@ -55,6 +92,25 @@ async function run() {
       send: lost, state: { requestId: 'apply-1', active, status: active ? 'adding' : 'success' },
     });
     assert.equal(recovered.ok, true);
+  }
+  // A disappearing run should release the bottom button immediately.
+  for (const replacement of [undefined, { requestId: 'other', active: true }]) {
+    const replies = [];
+    let changed;
+    const chrome = {
+      runtime: { id: 'test', sendMessage: async () => ({ ok: true }) },
+      storage: { onChanged: { addListener: fn => { changed = fn; } } },
+    };
+    const ctx = { chrome, setTimeout, clearTimeout };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'src/planner-bridge.js'), 'utf8'), ctx);
+    ctx.GradeSimPlannerBridge.forwardApply({ requestId: 'mine', payload: {} }, reply => replies.push(reply));
+    await new Promise(resolve => setImmediate(resolve));
+    const state = { requestId: 'mine', active: true, status: 'adding' };
+    changed({ amisApplySchedule: { newValue: state } }, 'local');
+    changed({ amisApplySchedule: { oldValue: state, newValue: replacement } }, 'local');
+    changed({ amisApplySchedule: { newValue: { ...state, active: false, status: 'success' } } }, 'local');
+    assert.equal(replies.length, 2);
+    assert.equal(replies.at(-1).code, 'APPLY_INTERRUPTED');
   }
   const loggedOut = await exercise({ send: () => ({ ok: false, loggedOut: true, code: 'LOGIN_REQUIRED' }) });
   assert.equal(loggedOut.loggedOut, true);

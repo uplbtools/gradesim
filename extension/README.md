@@ -43,6 +43,8 @@ Load `dist/chrome` (Chrome, Edge, Brave, Opera) or `dist/firefox` as an unpacked
 
 To test the unpacked Chrome extension with simulated AMIS pages, run `node tests/amis-apply.browser.cjs` after building. Make Playwright available to Node and install its Chromium browser or set `CHROMIUM_PATH` to a Chromium executable. The test uses a fresh profile, intercepts the site and API requests, and checks for duplicate Add requests, term mismatches and closed tabs.
 
+To test the Room TBA interface as well, start its dev server on localhost port 4321 and run `node tests/planner-native.browser.cjs`. The test checks ten simulated bookmarks, one Apply button, tab closure, and enlistment protection in a temporary profile. Use `node tests/enrollment-lock.browser.cjs` to check persistence after clearing data and restarting Chromium.
+
 ## Curriculum data
 
 Programs live in `src/curriculum.js` and the AMIS course catalog in `src/catalog.js`. `curriculum.js` is edited by hand now, because the generators in `../scratch/` predate tracks and specializations.
@@ -57,9 +59,13 @@ While you're logged into AMIS, press **Open planner** to open a two-tab dialog i
 
 Grades never cross `postMessage` through AMIS: the embedded GradeSim planner reads `gradesData` directly from extension storage via `externally_connectable` (Chromium) or `bridge.js` (`all_frames: true` on Firefox) and syncs planner edits (`GRADESIM_SAVE_PLAN`) back to local storage. The Room TBA bridge carries the term, course and section details, program, encoded plan, class offerings, login status and Apply progress. It never sends the AMIS token or instructor names to the planner page.
 
+Use the **Apply to AMIS** button beside Undo and Redo in Room TBA. GradeSim supplies **Refresh classes from AMIS** and passes the confirmed request to AMIS. It does not add a second Apply button or cover the planner with a waiting screen. After updating GradeSim, reload both Room TBA and AMIS to remove the old toolbar from existing tabs.
+
 If you need to sign in, Room TBA shows an **Open AMIS** button. You can keep editing the plan. Choosing **Open AMIS** or **Apply to AMIS** opens the AMIS sign-in tab or brings it back into focus. GradeSim shows a reminder in that tab to sign in with UPmail, return to Room TBA and choose **Apply to AMIS**. Signing in never submits a plan.
 
 After confirmation, GradeSim opens a separate enrollment tab and checks the enrollment term. It keeps matching bookmarks, removes the others and uses the AMIS search form to find the requested sections across result pages. While AMIS confirms one bookmark, GradeSim can search for the next course. If a section is unavailable, GradeSim continues with the other courses and lists any missing sections after checking Active Enlistment. It stops if it finds enlisted courses. Keep both tabs open until the planner reports the result. If Apply stops or a tab closes, check Active Enlistment before retrying. Some changes may already have taken effect.
+
+When testing with a localhost build, the browser may ask about local network access. If the embedded schedule is still loading after eight seconds, use **open Room TBA in a new tab** to open the same schedule directly.
 
 After an extension update, the standalone Room TBA planner checks the connection and may refresh once to reconnect if your plans are saved. If the planner is embedded in AMIS and asks you to reconnect, refresh the AMIS tab and reopen the planner. GradeSim never resends a lost Apply message automatically. If the connection drops after confirmation, check Active Enlistment before applying again.
 
